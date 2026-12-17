@@ -16,6 +16,8 @@ export class Scene {
   /** 1 is the default framing; below zooms in, above zooms out. */
   zoom = 1;
   portrait = false;
+  /** Debug: fixed camera position and look-at point, for close-ups in tests. */
+  debugCam: { pos: [number, number, number]; look: [number, number, number] } | null = null;
   private player = new Figure({ shirt: LIME, shorts: 0x10162c, skin: 0xe8b48f, hair: 0x2a1d14, shoes: 0xffffff, trim: 0x10162c }, CORAL);
   private opp = new Figure({ shirt: CORAL, shorts: 0x10162c, skin: 0xa86f4c, hair: 0x111111, shoes: 0xffffff, trim: 0xffffff }, LIME);
   private shuttle = new THREE.Group();
@@ -101,6 +103,7 @@ export class Scene {
     this.camera.position.set(this.target.x * 0.6 + off.x * z + sx, off.y * z + sy, this.target.z + 1.6 + off.z * z);
     this.camera.lookAt(this.target.x, 0, this.target.z + (tall ? 1.4 : 0));
     this.shake = Math.max(0, this.shake - dt * 1.5);
+    if (this.debugCam) { this.camera.position.set(...this.debugCam.pos); this.camera.lookAt(...this.debugCam.look); }
 
     this.player.pose(P, t, 1, dt);
     this.opp.pose(g.A, t, -1, dt);

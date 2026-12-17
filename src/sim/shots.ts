@@ -1,7 +1,7 @@
 /** The shot table and the swipe reader: what a swipe means at a given contact height. */
 export type ShotKey =
   | 'clear' | 'lift' | 'drop' | 'smash' | 'jumpSmash' | 'netKill' | 'drive' | 'net' | 'block'
-  | 'serveLong' | 'serveShort';
+  | 'serveLong' | 'serveShort' | 'dive';
 
 export interface Shot {
   name: string;
@@ -26,6 +26,7 @@ export const SHOTS: Record<ShotKey, Shot> = {
   net: { name: 'Net shot', angle: 48, depth: [0.4, 1.2], stamina: 1, overhead: false, pace: 'soft' },
   block: { name: 'Block', angle: 28, depth: [0.6, 1.5], stamina: 1, overhead: false, pace: 'soft' },
   serveLong: { name: 'Long serve', angle: 52, depth: [5.7, 6.5], stamina: 1, overhead: false, pace: 'soft' },
+  dive: { name: 'Dive drop', angle: 42, depth: [0.6, 1.6], stamina: 0, overhead: false, pace: 'soft' },
   serveShort: { name: 'Short serve', angle: 26, depth: [2.05, 2.5], stamina: 1, overhead: false, pace: 'soft' },
 };
 

@@ -95,6 +95,9 @@ function startMatch() {
   void (screen.orientation as unknown as { lock?: (o: string) => Promise<void> })?.lock?.(settings.view).catch(() => {});
 }
 $('play').onclick = startMatch;
+const diveBtn = $('dive');
+diveBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (state === 'play') game.dive(); });
+window.addEventListener('keydown', (e) => { if (e.key === ' ' && state === 'play') { e.preventDefault(); game.dive(); } });
 $('again').onclick = startMatch;
 $('howBtn').onclick = () => panels('how');
 $('howBack').onclick = () => panels('menu');
@@ -129,6 +132,8 @@ function hud() {
   const r = $('rally');
   r.style.opacity = g.rally >= 6 && g.mode === 'rally' ? '1' : '0';
   if (g.rally >= 6) r.textContent = `Rally ${g.rally}`;
+  diveBtn.classList.toggle('ready', g.canDive);
+  diveBtn.style.visibility = g.mode === 'rally' ? 'visible' : 'hidden';
   const side = settings.lefty ? 'left' : 'right';
   $('hint').textContent = g.mode === 'serve' && g.server === 'p'
     ? `Your serve: swipe up on the ${side}. Long for a deep serve, short for a short one.` : '';
@@ -300,7 +305,7 @@ function frame(now: number) {
 }
 requestAnimationFrame(frame);
 panels('menu');
-(window as unknown as { baddy: unknown }).baddy = { get game() { return game; }, start: startMatch };
+(window as unknown as { baddy: unknown }).baddy = { get game() { return game; }, scene, start: startMatch };
 
 /** The service worker (dist/sw.js, written at build time) caches the whole app on first visit. */
 function registerServiceWorker() {

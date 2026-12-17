@@ -105,3 +105,11 @@ body.lefty #power { right: auto; left: max(16px, env(safe-area-inset-left)); }
   .row { margin: 4px 0; } .seg button { min-height: 34px; padding: 0 12px; }
   .buttons { margin-top: 10px; } .buttons button { min-height: 42px; }
 }
+
+#dive { pointer-events: auto; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 150px); right: max(22px, env(safe-area-inset-right));
+  width: 74px; height: 74px; border-radius: 50%; border: 3px solid #ffffff44; background: #0b1533cc; color: #ffffff66;
+  font-weight: 900; font-size: 16px; text-transform: uppercase; letter-spacing: .5px; transition: transform .12s, background .12s; }
+body.lefty #dive { right: auto; left: max(22px, env(safe-area-inset-left)); }
+#dive.ready { background: var(--coral); color: #fff; border-color: #fff; transform: scale(1.12); box-shadow: 0 0 24px #ff6b5aaa; }
+#dive:not(.ready) { opacity: .55; }
+@media (max-height: 460px) { #dive { bottom: calc(max(10px, env(safe-area-inset-bottom)) + 118px); width: 62px; height: 62px; font-size: 14px; } }
