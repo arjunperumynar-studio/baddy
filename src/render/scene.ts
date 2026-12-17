@@ -1,211 +1,189 @@
-/** The 3D court: a night arena with a navy court, white lines, a lime player and a coral opponent. */
+/** Renders a match: the arena, both players, the shuttle and the depth cues around it. */
 import * as THREE from 'three';
-import { COURT, speed, type V3 } from '../sim/physics';
-import type { Body, Game } from '../sim/game';
+import { speed, type V3 } from '../sim/physics';
+import { REACH, type Game } from '../sim/game';
+import { Arena, makeNet } from './arena';
+import { Figure } from './figure';
+import { featherTexture } from './textures';
 
-const LIME = 0xc6f432, CORAL = 0xff6b5a, NAVY = 0x14306b, NIGHT = 0x070d22;
+const LIME = 0xc6f432, CORAL = 0xff6b5a;
 
 export class Scene {
   renderer: THREE.WebGLRenderer;
   camera = new THREE.PerspectiveCamera(46, 1, 0.1, 200);
   scene = new THREE.Scene();
-  private player: Figure;
-  private opp: Figure;
+  arena = new Arena();
+  /** 1 is the default framing; below zooms in, above zooms out. */
+  zoom = 1;
+  portrait = false;
+  private player = new Figure({ shirt: LIME, shorts: 0x10162c, skin: 0xe8b48f, hair: 0x2a1d14, shoes: 0xffffff, trim: 0x10162c }, CORAL);
+  private opp = new Figure({ shirt: CORAL, shorts: 0x10162c, skin: 0xa86f4c, hair: 0x111111, shoes: 0xffffff, trim: 0xffffff }, LIME);
   private shuttle = new THREE.Group();
   private shadow: THREE.Mesh;
-  private trail: THREE.Line;
+  private drop: THREE.Line;
+  private trail: THREE.Mesh;
   private trailPts: THREE.Vector3[] = [];
-  private marker: THREE.Mesh;
-  private landMark: THREE.Mesh;
+  private aimMark: THREE.Mesh;
+  private landMark: THREE.Group;
+  private reach: THREE.Mesh;
+  private target = new THREE.Vector3(0, 0, -1.6);
   private shake = 0;
-  private landT = -9;
+  private aspect = 1;
 
   constructor(canvas: HTMLCanvasElement) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-    this.scene.background = new THREE.Color(NIGHT);
-    this.scene.fog = new THREE.Fog(NIGHT, 22, 48);
-    this.scene.add(new THREE.HemisphereLight(0xbfd4ff, 0x0a0f24, 1.6));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-    sun.position.set(3, 12, 6);
-    this.scene.add(sun);
-
-    // Floor, court and lines.
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshLambertMaterial({ color: 0x0b1533 }));
-    floor.rotation.x = -Math.PI / 2;
-    this.scene.add(floor);
-    const court = new THREE.Mesh(new THREE.PlaneGeometry(COURT.doublesHalfW * 2 + 1.2, COURT.halfL * 2 + 1.6), new THREE.MeshLambertMaterial({ color: NAVY }));
-    court.rotation.x = -Math.PI / 2;
-    court.position.y = 0.002;
-    this.scene.add(court);
-    const lineMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    const line = (x1: number, z1: number, x2: number, z2: number) => {
-      const w = 0.04, len = Math.hypot(x2 - x1, z2 - z1) + w;
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 === x2 ? w : len, x1 === x2 ? len : w), lineMat);
-      m.rotation.x = -Math.PI / 2;
-      m.position.set((x1 + x2) / 2, 0.004, (z1 + z2) / 2);
-      this.scene.add(m);
-    };
-    const W = COURT.doublesHalfW, S = COURT.halfW, L = COURT.halfL, SL = COURT.shortLine;
-    for (const x of [-W, -S, S, W]) line(x, -L, x, L);
-    for (const z of [-L, L, -SL, SL, -(L - 0.76), L - 0.76]) line(-W, z, W, z);
-    line(0, SL, 0, L);
-    line(0, -SL, 0, -L);
-
-    // Net and posts.
-    const net = new THREE.Mesh(
-      new THREE.PlaneGeometry(W * 2, 0.76),
-      new THREE.MeshBasicMaterial({ color: 0xdfe8ff, transparent: true, opacity: 0.28, side: THREE.DoubleSide }),
-    );
-    net.position.set(0, COURT.netH - 0.38, 0);
-    this.scene.add(net);
-    const tape = new THREE.Mesh(new THREE.BoxGeometry(W * 2, 0.05, 0.02), lineMat);
-    tape.position.set(0, COURT.netH, 0);
-    this.scene.add(tape);
-    for (const x of [-W, W]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, COURT.netH), new THREE.MeshLambertMaterial({ color: 0xdddddd }));
-      post.position.set(x, COURT.netH / 2, 0);
-      this.scene.add(post);
-    }
-
-    this.player = new Figure(LIME);
-    this.opp = new Figure(CORAL);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    this.scene.background = new THREE.Color(0x0c1222);
+    this.scene.fog = new THREE.Fog(0x0c1222, 30, 70);
+    this.scene.add(this.arena.group, makeNet(0, 0));
     this.scene.add(this.player.root, this.opp.root);
 
-    // Shuttle: cork ball and feather skirt, built along +y so it can be pointed along its flight.
-    const cork = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 8), new THREE.MeshLambertMaterial({ color: 0xffffff }));
-    const skirt = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.09, 14, 1, true), new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide }));
-    skirt.position.y = -0.055;
-    skirt.rotation.x = Math.PI;
-    this.shuttle.add(cork, skirt);
-    this.shuttle.scale.setScalar(1.6);
+    // Shuttle: cork and a feathered skirt, built along +y so it can point along its flight.
+    const cork = new THREE.Mesh(new THREE.SphereGeometry(0.034, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), new THREE.MeshLambertMaterial({ color: 0xf5efe0 }));
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.03, 0.02, 14), new THREE.MeshLambertMaterial({ color: CORAL }));
+    band.position.y = -0.012;
+    const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.065, 0.085, 16, 1, true), new THREE.MeshLambertMaterial({ map: featherTexture(), side: THREE.DoubleSide, transparent: true, opacity: 0.96 }));
+    skirt.position.y = -0.06;
+    this.shuttle.add(cork, band, skirt);
+    this.shuttle.scale.setScalar(1.7);
     this.scene.add(this.shuttle);
-    this.shadow = disc(0.09, 0x000000, 0.45);
-    this.scene.add(this.shadow);
-    this.trail = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7 }));
-    this.scene.add(this.trail);
-    this.marker = ring(0.22, 0.3, LIME);
-    this.landMark = ring(0.12, 0.2, 0xffffff);
-    this.scene.add(this.marker, this.landMark);
+
+    // Depth cues: a crisp shadow straight below, a faint drop line down to it, and the trail.
+    this.shadow = flat(new THREE.CircleGeometry(0.1, 20), 0x000000, 0.6);
+    this.drop = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.28 }));
+    this.trail = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false, vertexColors: true }));
+    this.trail.frustumCulled = false;
+    this.aimMark = flat(new THREE.RingGeometry(0.2, 0.28, 32), LIME, 0.85);
+    // Expected landing: a ring with a cross, lime when it lands in, coral when it's going out.
+    this.landMark = new THREE.Group();
+    this.landMark.add(flat(new THREE.RingGeometry(0.26, 0.34, 32), 0xffffff, 0.9));
+    const cross = flat(new THREE.PlaneGeometry(0.42, 0.05), 0xffffff, 0.9);
+    const cross2 = cross.clone(); cross2.rotation.z = Math.PI / 2;
+    this.landMark.add(cross, cross2);
+    this.reach = flat(new THREE.RingGeometry(REACH - 0.04, REACH, 48), LIME, 0.25);
+    this.scene.add(this.shadow, this.drop, this.trail, this.aimMark, this.landMark, this.reach);
   }
 
   resize(w: number, h: number) {
     this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h;
-    // Keep the whole court in view on tall screens too.
-    this.camera.fov = w / h < 1.2 ? 66 : 46;
+    this.aspect = w / h;
+    this.camera.aspect = this.aspect;
     this.camera.updateProjectionMatrix();
   }
 
-  /** Projects a world point to CSS pixels on the canvas. */
   toScreen(p: V3, w: number, h: number) {
     const v = new THREE.Vector3(p.x, p.y, p.z).project(this.camera);
-    return { x: (v.x * 0.5 + 0.5) * w, y: (-v.y * 0.5 + 0.5) * h, behind: v.z > 1 };
+    return { x: (v.x * 0.5 + 0.5) * w, y: (-v.y * 0.5 + 0.5) * h };
   }
 
   kick(amount: number) { this.shake = Math.max(this.shake, amount); }
 
-  showLanding(at: V3) { this.landMark.position.set(at.x, 0.01, at.z); this.landT = performance.now(); }
+  render(g: Game, aim: { x: number; z: number } | null, dt: number, opts: { attract: boolean; markers: boolean }) {
+    const P = g.P, sh = g.sh, t = g.t;
+    this.arena.update(performance.now() / 1000, dt);
 
-  render(g: Game, preview: { x: number; z: number } | null, dt: number) {
-    const P = g.P;
-    // Raised camera behind the baseline, drifting with the player.
-    const cx = P.x * 0.3;
-    this.camera.position.set(cx + (Math.random() - 0.5) * this.shake, 6.4 + (Math.random() - 0.5) * this.shake, 12.6 + Math.max(0, P.z - 5) * 0.3);
-    this.camera.lookAt(cx * 0.5, 0, -1.6);
+    // Camera: raised behind the baseline, drifting a little with the player and the shuttle but
+    // always wide enough to see the whole far court.
+    const tall = this.aspect < 1;
+    const fx = opts.attract ? Math.sin(t * 0.15) * 2.5 : P.x * 0.22 + sh.p.x * 0.18;
+    const fz = opts.attract ? -1.6 : -1.6 + THREE.MathUtils.clamp(sh.p.z, -6, 6) * 0.07;
+    const k = 1 - Math.exp(-dt * 3);
+    this.target.x += (fx - this.target.x) * k;
+    this.target.z += (fz - this.target.z) * k;
+    const z = this.zoom;
+    const off = tall ? new THREE.Vector3(0, 10.4, 12.8) : new THREE.Vector3(0, 6.6, 14.6);
+    if (opts.attract) off.set(Math.sin(t * 0.1) * 6, 7.5, 16);
+    this.camera.fov = tall ? 68 : 44;
+    this.camera.updateProjectionMatrix();
+    const sx = (Math.random() - 0.5) * this.shake, sy = (Math.random() - 0.5) * this.shake;
+    this.camera.position.set(this.target.x * 0.6 + off.x * z + sx, off.y * z + sy, this.target.z + 1.6 + off.z * z);
+    this.camera.lookAt(this.target.x, 0, this.target.z + (tall ? 1.4 : 0));
     this.shake = Math.max(0, this.shake - dt * 1.5);
 
-    this.player.pose(P, g.t, 1);
-    this.opp.pose(g.A, g.t, -1);
+    this.player.pose(P, t, 1, dt);
+    this.opp.pose(g.A, t, -1, dt);
 
-    const s = g.sh.p;
+    // Shuttle, pointed cork-first along its flight; a badly struck one tumbles.
+    const s = sh.p;
     this.shuttle.position.set(s.x, s.y, s.z);
-    const sp = speed(g.sh.v);
+    const sp = speed(sh.v);
     if (sp > 0.5) {
-      const dir = new THREE.Vector3(g.sh.v.x, g.sh.v.y, g.sh.v.z).normalize();
+      const dir = new THREE.Vector3(sh.v.x, sh.v.y, sh.v.z).normalize();
       this.shuttle.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+      if (sh.wobble > 0 && sh.live) {
+        const w = sh.wobble * 0.9;
+        this.shuttle.rotateX(Math.sin(t * 31) * w);
+        this.shuttle.rotateZ(Math.cos(t * 23) * w);
+      }
     }
-    this.shadow.position.set(s.x, 0.006, s.z);
-    this.shadow.scale.setScalar(1 + s.y * 0.15);
+    this.shadow.position.set(s.x, 0.015, s.z);
+    this.shadow.scale.setScalar(1 + s.y * 0.12);
+    (this.shadow.material as THREE.MeshBasicMaterial).opacity = Math.max(0.25, 0.65 - s.y * 0.05);
+    const dpos = this.drop.geometry.attributes.position as THREE.BufferAttribute;
+    dpos.setXYZ(0, s.x, s.y, s.z); dpos.setXYZ(1, s.x, 0.02, s.z); dpos.needsUpdate = true;
+    this.drop.visible = sh.live;
 
-    // Trail coloured by pace: white soft, amber drive, red smash.
-    if (g.sh.live) this.trailPts.push(new THREE.Vector3(s.x, s.y, s.z));
-    else if (g.sh.held) this.trailPts.length = 0;
-    if (this.trailPts.length > 26) this.trailPts.shift();
-    this.trail.geometry.setFromPoints(this.trailPts);
-    (this.trail.material as THREE.LineBasicMaterial).color.set(sp > 22 ? 0xff4a3d : sp > 13 ? 0xffb020 : 0xffffff);
+    // Ribbon trail coloured by pace: white soft, amber drive, red smash.
+    if (sh.live) this.trailPts.push(new THREE.Vector3(s.x, s.y, s.z));
+    else if (sh.held) this.trailPts.length = 0;
+    if (this.trailPts.length > 24) this.trailPts.shift();
+    this.updateTrail(sp);
 
-    this.marker.visible = !!preview;
-    if (preview) this.marker.position.set(preview.x, 0.012, preview.z);
-    const age = (performance.now() - this.landT) / 1000;
-    this.landMark.visible = age < 1.5;
-    (this.landMark.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - age / 1.5);
+    // Expected landing of the current flight.
+    const L = sh.landing;
+    const showLand = opts.markers && sh.live && !!L;
+    this.landMark.visible = showLand;
+    if (showLand && L) {
+      this.landMark.position.set(L.x, 0.02, L.z);
+      const pulse = 1 + Math.sin(performance.now() / 120) * 0.08;
+      this.landMark.scale.setScalar(pulse);
+      const c = sh.landingIn ? (sh.lastHitter === 'a' ? LIME : 0xffffff) : CORAL;
+      this.landMark.children.forEach((m) => ((m as THREE.Mesh).material as THREE.MeshBasicMaterial).color.setHex(c));
+    } else if (!sh.live && !sh.held && L) {
+      // After it lands, keep the mark where it fell for a moment.
+      this.landMark.visible = true;
+      this.landMark.position.set(s.x, 0.02, s.z);
+      this.landMark.scale.setScalar(1);
+    }
+    this.reach.visible = opts.markers && sh.live && sh.lastHitter === 'a';
+    this.reach.position.set(P.x, 0.018, P.z);
+    this.aimMark.visible = !!aim;
+    if (aim) this.aimMark.position.set(aim.x, 0.022, aim.z);
     this.renderer.render(this.scene, this.camera);
   }
+
+  private updateTrail(sp: number) {
+    const pts = this.trailPts, n = pts.length;
+    if (n < 2) { this.trail.visible = false; return; }
+    this.trail.visible = true;
+    const pos = new Float32Array(n * 2 * 3), col = new Float32Array(n * 2 * 3), idx: number[] = [];
+    const c = new THREE.Color(sp > 22 ? 0xff4a3d : sp > 13 ? 0xffb020 : 0xffffff);
+    const right = new THREE.Vector3();
+    for (let i = 0; i < n; i++) {
+      const p = pts[i]!, q = pts[Math.min(n - 1, i + 1)]!, r = pts[Math.max(0, i - 1)]!;
+      right.subVectors(q, r).cross(new THREE.Vector3(0, 1, 0)).normalize();
+      if (!isFinite(right.x)) right.set(1, 0, 0);
+      const w = 0.035 * (i / n);
+      const f = i / n;
+      for (const [j, sgn] of [[0, -1], [1, 1]] as const) {
+        const o = (i * 2 + j) * 3;
+        pos[o] = p.x + right.x * w * sgn; pos[o + 1] = p.y + (j ? w : -w); pos[o + 2] = p.z + right.z * w * sgn;
+        col[o] = c.r * f; col[o + 1] = c.g * f; col[o + 2] = c.b * f;
+      }
+      if (i < n - 1) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    }
+    const geo = this.trail.geometry;
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.setIndex(idx);
+    (this.trail.material as THREE.MeshBasicMaterial).blending = THREE.AdditiveBlending;
+  }
 }
 
-function disc(r: number, color: number, opacity: number) {
-  const m = new THREE.Mesh(new THREE.CircleGeometry(r, 20), new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }));
+function flat(geo: THREE.BufferGeometry, color: number, opacity: number) {
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }));
   m.rotation.x = -Math.PI / 2;
   return m;
-}
-function ring(r1: number, r2: number, color: number) {
-  const m = new THREE.Mesh(new THREE.RingGeometry(r1, r2, 32), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false }));
-  m.rotation.x = -Math.PI / 2;
-  m.visible = false;
-  return m;
-}
-
-/** A low-poly player: body, head and a racket arm that swings. */
-class Figure {
-  root = new THREE.Group();
-  private body = new THREE.Group();
-  private arm = new THREE.Group();
-
-  constructor(color: number) {
-    const mat = new THREE.MeshLambertMaterial({ color });
-    const skin = new THREE.MeshLambertMaterial({ color: 0xf1c7a1 });
-    const dark = new THREE.MeshLambertMaterial({ color: 0x1b1f33 });
-    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.17, 0.7, 10), mat);
-    torso.position.y = 1.15;
-    const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.12, 0.8, 10), dark);
-    legs.position.y = 0.4;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 10), skin);
-    head.position.y = 1.68;
-    this.body.add(torso, legs, head);
-    // Racket arm on the right shoulder, pivoting there.
-    this.arm.position.set(0.24, 1.42, 0);
-    const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.6, 6), skin);
-    upper.position.y = 0.3;
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.4, 6), dark);
-    shaft.position.y = 0.8;
-    const head2 = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.014, 6, 20), new THREE.MeshLambertMaterial({ color: 0xffffff }));
-    head2.position.y = 1.1;
-    this.arm.add(upper, shaft, head2);
-    this.body.add(this.arm);
-    this.root.add(this.body);
-    const shadow = disc(0.35, 0x000000, 0.35);
-    shadow.position.y = 0.005;
-    this.root.add(shadow);
-  }
-
-  /** facing: 1 looks towards -z (the player), -1 towards +z (the opponent). */
-  pose(b: Body, t: number, facing: number) {
-    this.root.position.set(b.x, 0, b.z);
-    this.root.rotation.y = facing === 1 ? 0 : Math.PI;
-    const since = t - b.swingT;
-    const jump = t - b.jumpT;
-    this.body.position.y = jump < 0.45 ? Math.sin((jump / 0.45) * Math.PI) * 0.45 : 0;
-    // Lean into the run.
-    this.body.rotation.x = -b.vz * facing * 0.04;
-    this.body.rotation.z = -b.vx * facing * 0.04;
-    // Swing: racket back over the shoulder, then whipped forward and down.
-    let a: number;
-    if (since < 0.08) a = -0.4 - (since / 0.08) * 0.6;
-    else if (since < 0.3) a = -1.0 + ((since - 0.08) / 0.22) * 2.6;
-    else if (since < 0.6) a = 1.6 - ((since - 0.3) / 0.3) * 1.8;
-    else a = -0.2;
-    this.arm.rotation.x = a;
-    this.arm.rotation.z = -0.35;
-  }
 }

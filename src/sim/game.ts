@@ -59,12 +59,27 @@ export interface Shuttle {
   shot: ShotKey;
   serve: { fromX: number } | null;
   netHit: boolean;
+  /** How badly the shot was struck, 0 clean to 1 a frame hit; the shuttle tumbles in flight. */
+  wobble: number;
+  /** Where the current flight will land, and whether that is in. */
+  landing: V3 | null;
+  landingIn: boolean;
+}
+
+/** How the player's last swing was read, for the power and timing readout. */
+export interface SwingRead {
+  shot: ShotKey;
+  power: number;
+  /** Signed seconds from the ideal moment; negative is early. */
+  dt: number;
+  timing: 'perfect' | 'good' | 'early' | 'late' | 'mishit' | 'miss';
 }
 
 export interface Ideal { t: number; pos: V3; locked: boolean }
 
 export type GameEvent =
-  | { type: 'hit'; who: Side; shot: ShotKey; perfect: boolean; rush: boolean; q: number }
+  | { type: 'hit'; who: Side; shot: ShotKey; perfect: boolean; rush: boolean; q: number; mishit: boolean }
+  | { type: 'swing'; read: SwingRead }
   | { type: 'whiff'; reason: string }
   | { type: 'land'; at: V3; inside: boolean }
   | { type: 'point'; winner: Side; reason: string }
@@ -89,7 +104,7 @@ export class Game {
   level: Level;
   P: Body = mkBody(0.7, BASE_Z);
   A: Body = mkBody(-0.7, -BASE_Z);
-  sh: Shuttle = { p: v3(), v: v3(), held: true, live: false, lastHitter: 'a', shot: 'clear', serve: null, netHit: false };
+  sh: Shuttle = { p: v3(), v: v3(), held: true, live: false, lastHitter: 'a', shot: 'clear', serve: null, netHit: false, wobble: 0, landing: null, landingIn: true };
   stamina = 100;
   rushMeter = 0;
   rushUsed = false;
@@ -135,6 +150,7 @@ export class Game {
       const s = SHOTS[key];
       const depth = s.depth[0] + (s.depth[1] - s.depth[0]) * Math.min(1, sw.power);
       this.hit('p', key, -sx * 1.25 + sw.aim * 0.45, depth, 0, false);
+      this.emit({ type: 'swing', read: { shot: key, power: sw.power, dt: 0, timing: 'good' } });
       return;
     }
     if (this.t < this.swingLock) return;
@@ -143,16 +159,24 @@ export class Game {
     P.swingShot = null;
     if (this.mode !== 'rally' || !sh.live || sh.lastHitter !== 'a') return;
     const id = this.ideal;
-    if (!id || hdist(id.pos, P) > REACH + 0.5) return this.whiff('Too far');
+    if (!id || hdist(id.pos, P) > REACH + 0.5) {
+      this.emit({ type: 'swing', read: { shot: this.shotForPlayer(sw), power: sw.power, dt: 0, timing: 'miss' } });
+      return this.whiff('Too far');
+    }
     const low = this.stamina < 30 ? 0.8 : 1;
     const w = this.level.window * low, pf = this.level.perfect * low;
     const dt = this.t - Math.min(ageMs, 250) / 1000 * this.timeScale - id.t;
-    if (Math.abs(dt) > w) return this.whiff(dt < 0 ? 'Early' : 'Late');
+    if (Math.abs(dt) > w) {
+      this.emit({ type: 'swing', read: { shot: this.shotForPlayer(sw), power: sw.power, dt, timing: 'miss' } });
+      return this.whiff(dt < 0 ? 'Too early' : 'Too late');
+    }
     const perfect = Math.abs(dt) <= pf;
     const q = perfect ? 0 : Math.abs(dt) / w;
     const key = this.shotForPlayer(sw);
     const aim = aimPoint(key, sw, this.level.assist, this.level.overhit);
-    this.hit('p', key, aim.x, aim.depth, q, perfect);
+    const mishit = this.hit('p', key, aim.x, aim.depth, q, perfect, dt);
+    const timing: SwingRead['timing'] = perfect ? 'perfect' : mishit ? 'mishit' : q < 0.4 ? 'good' : dt < 0 ? 'early' : 'late';
+    this.emit({ type: 'swing', read: { shot: key, power: sw.power, dt, timing } });
   }
 
   /** The shot the swipe would play right now (for the preview marker and the swing). */
@@ -233,6 +257,8 @@ export class Game {
     Object.assign(this.P, mkBody(px, srv === 'p' ? 3.0 : 3.4));
     Object.assign(this.A, mkBody(-px, srv === 'a' ? -3.0 : -3.4));
     this.sh.held = true;
+    this.sh.landing = null;
+    this.sh.wobble = 0;
     this.sh.live = false;
     this.sh.netHit = false;
     this.sh.serve = null;
@@ -258,7 +284,8 @@ export class Game {
   }
 
   /** Plays a shot from wherever the shuttle is now. */
-  private hit(who: Side, key: ShotKey, aimX: number, depth: number, q: number, perfect: boolean) {
+  /** Plays the shot; returns true if it was a mishit off the frame. `dt` is the signed timing error. */
+  private hit(who: Side, key: ShotKey, aimX: number, depth: number, q: number, perfect: boolean, dt = 0): boolean {
     const sh = this.sh, s = sideSign(who), body = who === 'p' ? this.P : this.A;
     const shot = SHOTS[key];
     let rush = false;
@@ -274,12 +301,22 @@ export class Game {
       if (key === 'smash' || key === 'jumpSmash') this.stats.smashes++;
     }
     // Off-centre timing spreads the shot and takes pace off it.
-    const spread = perfect ? 0 : q;
-    const tx = aimX + (this.rand() - 0.5) * 1.3 * spread;
-    const tz = depth * (1 - 0.08 * spread) + (this.rand() - 0.5) * 0.9 * spread;
+    // Off-centre timing: a little spread near the middle of the window; towards its edges the shot
+    // wobbles (early goes long and pulled, late falls short and pushed), and right at the edge it
+    // can come off the frame entirely.
+    const spread = perfect ? 0 : q < 0.4 ? q : q * 1.7;
+    const way = Math.sign(dt);
+    let tx = aimX + (this.rand() - 0.5) * 1.3 * spread - way * q * q * 0.9;
+    let tz = depth * (1 - 0.08 * spread - way * 0.14 * q * q) + (this.rand() - 0.5) * 0.9 * spread;
+    const mishit = !perfect && q > 0.8 && this.rand() < 0.5;
+    if (mishit) {
+      tx = aimX + (this.rand() < 0.5 ? -1 : 1) * (1.4 + this.rand() * 1.4);
+      tz = depth * (0.35 + this.rand() * 1.1);
+    }
     const from = copy(sh.p);
     if (sh.held) { from.y = 1.0; }
-    let v = solveLaunch(from, { x: tx, z: -s * tz }, shot.angle);
+    let v = solveLaunch(from, { x: tx, z: -s * tz }, shot.angle + (mishit ? 10 * (this.rand() - 0.3) : 0));
+    if (mishit) v = { x: v.x * 0.9, y: v.y, z: v.z * 0.9 };
     const boost = rush ? 1.2 : perfect ? 1.06 : 1;
     if (boost !== 1 && shot.pace === 'smash') v = { x: v.x * boost, y: v.y * boost, z: v.z * boost };
     sh.v = v;
@@ -290,6 +327,11 @@ export class Game {
     sh.netHit = false;
     sh.lastHitter = who;
     sh.shot = key;
+    sh.wobble = perfect ? 0 : mishit ? 1 : q < 0.4 ? 0 : q;
+    const path = predict(from, v, 6).pts;
+    const land = path[path.length - 1] ?? from;
+    sh.landing = copy(land);
+    sh.landingIn = Math.abs(land.x) <= COURT.halfW + 0.02 && Math.abs(land.z) <= COURT.halfL + 0.02;
     this.mode = 'rally';
     this.rally++;
     body.swingT = this.t;
@@ -300,7 +342,8 @@ export class Game {
     this.plans[who] = null;
     this.reactAt[other(who)] = this.t + (other(who) === 'a' || this.autopilot ? this.level.aiReact : 0);
     if (shot.pace === 'smash') this.hitstop = 0.07;
-    this.emit({ type: 'hit', who, shot: key, perfect, rush, q });
+    this.emit({ type: 'hit', who, shot: key, perfect, rush, q, mishit });
+    return mishit;
   }
 
   private land() {

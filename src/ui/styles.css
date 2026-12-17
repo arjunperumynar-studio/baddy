@@ -61,3 +61,47 @@ h2 { margin: 0 0 10px; font-size: 28px; }
 @media (orientation: portrait) and (max-width: 700px) {
   #rotate { display: grid; place-items: center; position: fixed; inset: 0; background: var(--night); font-size: 20px; padding: 30px; text-align: center; z-index: 10; }
 }
+
+/* Power and timing readout, on the hitting side. */
+#power { bottom: max(14px, env(safe-area-inset-bottom)); right: max(16px, env(safe-area-inset-right)); width: 230px;
+  background: #0b1533d9; border: 1px solid #ffffff1a; border-radius: 14px; padding: 8px 12px 6px; opacity: 0; transition: opacity .25s; }
+body.lefty #power { right: auto; left: max(16px, env(safe-area-inset-left)); }
+#power.show { opacity: 1; }
+.pw-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 15px; }
+#pwTime { font-weight: 800; font-size: 14px; }
+#pwTime.perfect { color: var(--gold); } #pwTime.good { color: var(--lime); } #pwTime.warn { color: #ffb020; } #pwTime.bad { color: var(--coral); }
+.pw-bar, .tw-bar { position: relative; height: 10px; border-radius: 5px; background: #ffffff1f; margin-top: 6px; overflow: hidden; }
+.pw-bar i { position: absolute; inset: 0 auto 0 0; width: 0; background: linear-gradient(90deg, #7fd0ff, var(--lime)); border-radius: 5px; transition: width .08s; }
+.pw-bar i.over { background: linear-gradient(90deg, #7fd0ff, var(--lime) 70%, var(--coral)); }
+.pw-bar .z { position: absolute; top: 0; bottom: 0; width: 2px; background: #0b1533; }
+.pw-legend { display: flex; justify-content: space-between; font-size: 11px; opacity: .7; margin-top: 2px; }
+.pw-legend b { opacity: 1; font-size: 11px; }
+.tw-bar { overflow: visible; background: linear-gradient(90deg, #ff6b5a66 10%, #ffb02066 10%, #c6f43266 36%, #c6f43266 64%, #ffb02066 90%, #ff6b5a66 90%); }
+.tw-perfect { position: absolute; left: 36.7%; width: 26.6%; top: 0; bottom: 0; background: var(--gold); border-radius: 3px; opacity: .8; }
+#twMark { position: absolute; top: -3px; width: 4px; height: 16px; margin-left: -2px; background: #fff; border-radius: 2px; box-shadow: 0 0 6px #000; transition: left .1s; }
+
+/* Ask to turn the phone when it doesn't match the chosen screen. */
+@media (orientation: portrait) and (max-width: 700px) {
+  #rotate { display: none; }
+  body.want-landscape #rotate { display: grid; }
+  body.want-landscape #rotate::after { content: "Turn your phone sideways to play, or choose Portrait in the menu"; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  body.want-portrait #rotate { display: grid; place-items: center; position: fixed; inset: 0; background: var(--night); font-size: 20px; padding: 30px; text-align: center; z-index: 10; }
+  body.want-portrait #rotate::after { content: "Turn your phone upright to play, or choose Landscape in the menu"; }
+}
+@media (max-width: 600px) {
+  .meter { width: 86px; left: 64px; }
+  #score { padding: 2px 10px; column-gap: 5px; }
+  #score span { font-size: 24px; }
+  #power { width: 190px; }
+  .panel { padding: 16px; }
+  h1 { font-size: 32px; }
+  .row { flex-wrap: wrap; }
+}
+@media (max-height: 460px) {
+  .panel { padding: 12px 18px; }
+  h1 { font-size: 28px; } .sub { margin: 2px 0 6px; font-size: 14px; }
+  .row { margin: 4px 0; } .seg button { min-height: 34px; padding: 0 12px; }
+  .buttons { margin-top: 10px; } .buttons button { min-height: 42px; }
+}

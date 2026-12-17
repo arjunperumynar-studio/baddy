@@ -1,5 +1,5 @@
 import './ui/styles.css';
-import { Game, type Settings } from './sim/game';
+import { Game, type Settings, type SwingRead } from './sim/game';
 import { SHOTS, type Swipe } from './sim/shots';
 import { Scene } from './render/scene';
 import { Input } from './ui/input';
@@ -10,13 +10,17 @@ registerServiceWorker();
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const KEY = 'baddy.settings.v1';
 
-function loadSettings(): Settings {
-  const d: Settings = { points: 11, difficulty: 'standard', lefty: false };
+type AppSettings = Settings & { view: 'landscape' | 'portrait' };
+
+function loadSettings(): AppSettings {
+  const d: AppSettings = { points: 11, difficulty: 'standard', lefty: false, view: 'landscape' };
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
     if (s.points === 11 || s.points === 21) d.points = s.points;
     if (s.difficulty === 'casual' || s.difficulty === 'standard' || s.difficulty === 'pro') d.difficulty = s.difficulty;
     if (typeof s.lefty === 'boolean') d.lefty = s.lefty;
+    const v = (s as Partial<AppSettings>).view;
+    if (v === 'portrait' || v === 'landscape') d.view = v;
   } catch { /* no storage */ }
   return d;
 }
@@ -24,6 +28,8 @@ const settings = loadSettings();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* no storage */ } };
 
 const scene = new Scene($<HTMLCanvasElement>('gl'));
+try { scene.zoom = Math.min(1.6, Math.max(0.6, Number(localStorage.getItem('baddy.zoom')) || 1)); } catch { /* no storage */ }
+let zoomSave = 0;
 const fx = $<HTMLCanvasElement>('fx');
 const ctx = fx.getContext('2d')!;
 let game: Game = attract();
@@ -41,15 +47,21 @@ const input = new Input($('touch'), {
   dash: () => game.dash(),
   swipe: (s, age) => { if (state === 'play') game.swing(s, age); },
   drafting: (s) => { draft = s; },
+  zoom: (f) => {
+    scene.zoom = Math.min(1.6, Math.max(0.6, scene.zoom * f));
+    clearTimeout(zoomSave);
+    zoomSave = window.setTimeout(() => { try { localStorage.setItem('baddy.zoom', String(scene.zoom)); } catch { /* no storage */ } }, 400);
+  },
 });
 input.lefty = settings.lefty;
 
 // ------------------------------------------------------------------ menus
 function syncSeg() {
   for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
-    const k = seg.dataset.key as keyof Settings;
+    const k = seg.dataset.key as keyof AppSettings;
     for (const b of seg.querySelectorAll<HTMLButtonElement>('button')) b.classList.toggle('on', String(settings[k]) === b.dataset.v);
   }
+  document.body.className = `want-${settings.view}${settings.lefty ? ' lefty' : ''}`;
   document.querySelectorAll('.side-move').forEach((e) => (e.textContent = settings.lefty ? 'right' : 'left'));
   document.querySelectorAll('.side-hit').forEach((e) => (e.textContent = settings.lefty ? 'left' : 'right'));
 }
@@ -61,6 +73,7 @@ for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
     if (k === 'points') settings.points = v === '21' ? 21 : 11;
     if (k === 'difficulty') settings.difficulty = v as Settings['difficulty'];
     if (k === 'lefty') settings.lefty = v === 'true';
+    if (k === 'view') settings.view = v === 'portrait' ? 'portrait' : 'landscape';
     input.lefty = settings.lefty;
     save(); syncSeg();
   });
@@ -79,7 +92,7 @@ function startMatch() {
   state = 'play';
   panels(null);
   void document.documentElement.requestFullscreen?.().catch(() => {});
-  void (screen.orientation as unknown as { lock?: (o: string) => Promise<void> })?.lock?.('landscape').catch(() => {});
+  void (screen.orientation as unknown as { lock?: (o: string) => Promise<void> })?.lock?.(settings.view).catch(() => {});
 }
 $('play').onclick = startMatch;
 $('again').onclick = startMatch;
@@ -131,6 +144,7 @@ function handleEvents() {
         if (shot.pace === 'smash') scene.kick(e.rush ? 0.35 : 0.18);
         if (e.who === 'p') {
           if (e.rush) callout('RUSH!', 'perfect');
+          else if (e.mishit) callout('Mishit!', 'bad');
           else if (e.perfect) callout('Perfect', 'perfect');
           buzz(shot.pace === 'smash' ? 30 : e.perfect ? 12 : 6);
         }
@@ -138,18 +152,58 @@ function handleEvents() {
         break;
       }
       case 'whiff': callout(e.reason, 'bad'); break;
-      case 'land': sfx.land(); scene.showLanding(e.at); if (e.inside) buzz(20); break;
+      case 'land': sfx.land(); if (e.inside) buzz(20); break;
+      case 'swing': showRead(e.read); break;
       case 'point': {
         const mine = e.winner === 'p';
         const text = mine ? (e.reason === 'Winner' ? 'Winner!' : `${e.reason}: your point`) : e.reason === 'Winner' ? 'Point to CPU' : `${e.reason}: CPU point`;
         callout(text, mine ? 'good' : 'bad');
         sfx.crowd(game.rally);
+        scene.arena.cheer(game.rally);
         break;
       }
       case 'over': setTimeout(() => results(e.winner === 'p'), 900); break;
       case 'rush': break;
     }
   }
+}
+
+// ------------------------------------------------------------------ power and timing readout
+let readT = 0;
+const TIMING: Record<SwingRead['timing'], [string, string]> = {
+  perfect: ['Perfect', 'perfect'], good: ['Good', 'good'], early: ['Early: wobbly', 'warn'],
+  late: ['Late: wobbly', 'warn'], mishit: ['Mishit', 'bad'], miss: ['Missed', 'bad'],
+};
+function setPower(shot: string, power: number, label: string, tone: string, dt: number | null) {
+  const el = $('power');
+  el.classList.add('show');
+  $('pwShot').textContent = shot;
+  const t = $('pwTime');
+  t.textContent = label;
+  t.className = tone;
+  $('pwFill').style.width = `${Math.min(100, (power / 1.3) * 100)}%`;
+  $('pwFill').className = power > 1 ? 'over' : '';
+  $('pwPct').textContent = `${Math.round(Math.min(power, 1.3) * 100)}%`;
+  const m = $('twMark');
+  if (dt === null) m.style.opacity = '0';
+  else {
+    const w = game.level.window;
+    m.style.opacity = '1';
+    m.style.left = `${50 + Math.max(-1.15, Math.min(1.15, dt / w)) * 40}%`;
+  }
+}
+function showRead(r: SwingRead) {
+  const [label, tone] = TIMING[r.timing];
+  const text = r.timing === 'miss' ? (r.dt === 0 ? 'Out of reach' : r.dt < 0 ? 'Too early' : 'Too late') : label;
+  setPower(SHOTS[r.shot].name, r.power, text, tone, r.timing === 'miss' && r.dt === 0 ? null : r.dt);
+  readT = performance.now();
+}
+function livePower() {
+  if (draft && state === 'play') {
+    const name = game.mode === 'serve' ? (draft.long || draft.dir !== 'up' ? 'Long serve' : 'Short serve') : SHOTS[game.shotForPlayer(draft)].name;
+    setPower(name, draft.power, '', '', null);
+    readT = performance.now();
+  } else if (performance.now() - readT > 1800) $('power').classList.remove('show');
 }
 
 function results(won: boolean) {
@@ -239,7 +293,8 @@ function frame(now: number) {
   handleEvents();
   if (state === 'play') hud();
   const preview = state === 'play' && draft ? game.previewTarget(draft) : null;
-  scene.render(game, preview, dt);
+  livePower();
+  scene.render(game, preview, dt, { attract: state === 'menu', markers: state === 'play' });
   drawOverlay(W, H);
   requestAnimationFrame(frame);
 }

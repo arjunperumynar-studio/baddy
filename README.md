@@ -23,16 +23,20 @@ Same setup as Crates and Tilecraft (Vite, `base: './'`, the build-time service w
 | `src/sim/physics.ts` | Shuttle flight: gravity plus quadratic drag (terminal speed 6.8 m/s) at a fixed 120 Hz, net collision, `solveLaunch` (finds the launch speed that lands a shot on a target and clears the net) |
 | `src/sim/shots.ts` | The shot table (clear, lift, drop, smash, jump smash, net kill, drive, net shot, block, serves), `readSwipe` and `shotFor` (contact height decides which shots are allowed) |
 | `src/sim/game.ts` | `Game`: serving, rally point scoring to 11 or 21 (win by 2, capped), the player's timing window and Perfect band, stamina, Rush meter, hit-stop, and the opponent AI. No rendering, so matches run headless in tests |
-| `src/render/scene.ts` | The Three.js court, net, low-poly players, shuttle, trail coloured by pace and landing markers |
+| `src/render/scene.ts` | Renders a match: camera (follows the shuttle a little, pinch or wheel zoom, landscape or portrait framing), shuttle with tumble on mishits, ribbon trail coloured by pace, and depth cues: shadow, drop line, expected-landing ring (lime in, coral out) and the reach ring |
+| `src/render/arena.ts` | The venue: a warehouse tournament hall with a show court, practice courts with players drilling, stands with an instanced crowd that cheers long rallies, ad boards, umpire's chair, trusses and lights |
+| `src/render/figure.ts` | Low-poly players with running legs and overhead or underarm swings |
+| `src/render/textures.ts` | Court mats, concrete, cladding, windows, boards and feathers, drawn on canvases at start-up |
 | `src/ui/input.ts` | Split-screen touch: floating joystick, double-tap dash, swipe capture. WASD or arrows on a keyboard |
-| `src/main.ts` | Menus, HUD, timing ring overlay, game loop and service worker registration |
+| `src/main.ts` | Menus, HUD, the timing ring, the power and timing readout, game loop and service worker registration |
 
 ## How a hit works
 
 When the shuttle is coming to you, the game predicts its path and picks the ideal contact moment: the highest
 point you can reach from where you stand. A ring closes on the shuttle as that moment nears. The swing is
 timed from when your finger starts to travel; inside the window you hit, in the gold centre it is a Perfect
-(more pace, no spread, Rush meter). The swipe's shape picks the shot, its tilt aims it and its speed sets depth.
+(more pace, no spread, Rush meter). Towards the edges of the window the shot wobbles (early goes long and pulled,
+late falls short and pushed), and at the very edge it can come off the frame. The swipe's shape picks the shot, its tilt aims it and its speed sets depth.
 
 | Difficulty | Hit window | Perfect band | Aim |
 | --- | --- | --- | --- |
