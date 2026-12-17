@@ -107,12 +107,20 @@ export class Scene {
     this.shake = Math.max(0, this.shake - dt * 1.5);
     if (this.debugCam) { this.camera.position.set(...this.debugCam.pos); this.camera.lookAt(...this.debugCam.look); }
 
+    this.player.holding = sh.held && g.server === 'p';
+    this.opp.holding = sh.held && g.server === 'a';
     this.player.pose(P, t, 1, dt);
     this.opp.pose(g.A, t, -1, dt);
 
     // Shuttle, pointed cork-first along its flight; a badly struck one tumbles.
     const s = sh.p;
     this.shuttle.position.set(s.x, s.y, s.z);
+    if (sh.held) {
+      // Before the serve the server holds it in the free hand, cork down.
+      (g.server === 'p' ? this.player : this.opp).handWorld(this.shuttle.position);
+      this.shuttle.position.y -= 0.06;
+      this.shuttle.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0));
+    }
     const sp = speed(sh.v);
     if (sp > 0.5) {
       const dir = new THREE.Vector3(sh.v.x, sh.v.y, sh.v.z).normalize();

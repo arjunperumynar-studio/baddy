@@ -65,6 +65,8 @@ const SWING: Record<SwingKind, [number, number]> = {
 };
 const REST = new THREE.Quaternion().setFromUnitVectors(UP, new THREE.Vector3(0.25, 0.9, -0.35).normalize());
 const ease = (u: number) => u * u * (3 - 2 * u);
+/** Free arm held out in front, shuttle in hand, before a serve. */
+const HOLD_X = 1.15, HOLD_Z = -0.15;
 
 export class Figure {
   root = new THREE.Group();
@@ -77,6 +79,9 @@ export class Figure {
   private q = new THREE.Quaternion();
   private qa = new THREE.Quaternion();
   private v = new THREE.Vector3();
+  /** Set while this player holds the shuttle to serve: the free hand reaches out with it. */
+  holding = false;
+  private hold = 0;
 
   constructor(look: Look, racketColor = 0xff6b5a) {
     const m = (c: number) => new THREE.MeshLambertMaterial({ color: c });
@@ -165,7 +170,15 @@ export class Figure {
       this.qa.setFromAxisAngle(AXES[kind], -through);
       this.arm.quaternion.copy(this.qa.multiply(this.q)).slerp(REST, ease((since - 0.28) / 0.42));
     } else if (!diving) this.arm.quaternion.slerp(REST, Math.min(1, dt * 8));
-    this.free.rotation.x = Math.sin(this.phase) * stride * 0.8 - (since < 0.4 && kind === 'overhead' ? 2.2 * (1 - ease(since / 0.4)) : 0);
-    this.free.rotation.z = 0.3;
+    this.hold += ((this.holding ? 1 : 0) - this.hold) * Math.min(1, dt * 10);
+    const swingFree = Math.sin(this.phase) * stride * 0.8 - (since < 0.4 && kind === 'overhead' ? 2.2 * (1 - ease(since / 0.4)) : 0);
+    this.free.rotation.x = swingFree * (1 - this.hold) + HOLD_X * this.hold;
+    this.free.rotation.z = 0.3 + (HOLD_Z - 0.3) * this.hold;
+  }
+
+  /** Where the free hand is in the world (for the held shuttle). */
+  handWorld(out: THREE.Vector3) {
+    this.free.updateWorldMatrix(true, false);
+    return this.free.localToWorld(out.set(0, -0.4, 0));
   }
 }

@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { COURT } from '../sim/physics';
 import { Figure, type Look, type Pose } from './figure';
-import { MAT_L, MAT_W, boardTexture, concreteTexture, courtTexture, wallTexture, windowTexture } from './textures';
+import { MAT_L, MAT_W, brandTexture, concreteTexture, courtTexture, wallTexture, windowTexture } from './textures';
 
 const HALL = { x: 30, zBack: -30, zFront: 24, h: 14 };
 const SIDE_X = [-19, -9.6, 9.6, 19];
@@ -138,8 +138,8 @@ export class Arena {
 
   private boards() {
     const g = this.group;
-    const ad = boardTexture('SHUTTL | OPEN 2026 | SHUTTL', '#fffaf5', '#e8735f', 2048, 128, '#b8a4f0');
-    const ad2 = boardTexture('SHUTTL | RALLY ON | SHUTTL', '#ffb3a7', '#3b2f4a', 2048, 128);
+    const ad = brandTexture(['@', 'Open 2026', '@'], '#fffaf5', '#3b2f4a', 2048, 128, '#b8a4f0');
+    const ad2 = brandTexture(['@', 'Rally on', '@'], '#ffb3a7', '#3b2f4a', 2048, 128, undefined, { skirt: '#fffaf5', cork: '#8f76de' });
     const mk = (tex: THREE.Texture, w: number, h: number, x: number, z: number, ry: number) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.12), [0, 0, 0, 0, 1, 1].map((k) => (k ? new THREE.MeshBasicMaterial({ map: tex }) : new THREE.MeshLambertMaterial({ color: 0xead2c8 }))));
       m.position.set(x, h / 2, z); m.rotation.y = ry; g.add(m);
@@ -148,11 +148,11 @@ export class Arena {
     mk(ad2, 12, 0.9, 0, MAT_L / 2 + 0.6, Math.PI);
     for (const sx of [-1, 1]) mk(sx < 0 ? ad2 : ad, MAT_L - 1, 0.6, sx * (MAT_W / 2 + 0.5), 0, sx * Math.PI / 2 * -1);
     // A long banner on the back wall.
-    const banner = new THREE.Mesh(new THREE.PlaneGeometry(24, 3), new THREE.MeshBasicMaterial({ map: boardTexture('SHUTTL OPEN', '#fffaf5', '#3b2f4a', 2048, 256, '#ffb3a7') }));
+    const banner = new THREE.Mesh(new THREE.PlaneGeometry(24, 3), new THREE.MeshBasicMaterial({ map: brandTexture(['*', '@', 'Open', '*'], '#fffaf5', '#3b2f4a', 2048, 256, '#ffb3a7') }));
     banner.position.set(0, 9.4, HALL.zBack + 0.05);
     g.add(banner);
     for (const x of [-15, 15]) {
-      const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 5), new THREE.MeshBasicMaterial({ map: boardTexture('', x < 0 ? '#b8a4f0' : '#ffb3a7', '#000', 64, 200), side: THREE.DoubleSide }));
+      const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 5), new THREE.MeshBasicMaterial({ map: brandTexture(['*', '*'], x < 0 ? '#b8a4f0' : '#ffb3a7', '#3b2f4a', 256, 800, undefined, { skirt: '#fffaf5', cork: x < 0 ? '#ffb3a7' : '#8f76de' }), side: THREE.DoubleSide }));
       flag.position.set(x, 9.5, -12);
       g.add(flag);
     }

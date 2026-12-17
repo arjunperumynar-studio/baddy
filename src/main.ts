@@ -4,7 +4,7 @@ import { SHOTS, type Swipe } from './sim/shots';
 import { Scene } from './render/scene';
 import { Input } from './ui/input';
 import { buzz, sfx, unlockAudio } from './ui/audio';
-import { CORK, FOLDS, SKIRT, SORBET, glyph } from './ui/logo';
+import { CORK, FOLDS, SKIRT, SORBET } from './ui/logo';
 
 registerServiceWorker();
 
@@ -337,10 +337,9 @@ function drawSwipe() {
 // ------------------------------------------------------------------ homepage: flick the shuttle, tilt the tile
 let best = 0;
 try { best = Number(localStorage.getItem('shuttl.best')) || 0; } catch { /* no storage */ }
-function showBest() { $('best').innerHTML = best ? `Best rally <b>${best}</b>` : 'Arcade badminton'; }
+function showBest() { const el = $('best'); el.hidden = !best; el.innerHTML = best ? `Best rally <b>${best}</b>` : ''; }
 showBest();
 const skirt = new Path2D(SKIRT);
-$('markSvg').innerHTML = glyph('#fffaf5', SORBET.lavInk, SORBET.peach);
 const toy = { x: 0, y: 0, fx: 0, fy: 0, tx: 0, ty: 0, t: 1, dur: 0.6, arc: 0, rot: 0, placed: false,
   trail: [] as { x: number; y: number }[], bursts: [] as { x: number; y: number; t: number }[] };
 $('menu').addEventListener('pointerdown', (e) => {

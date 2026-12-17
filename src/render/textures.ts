@@ -1,6 +1,7 @@
 /** Textures drawn on canvases at start-up, so the game ships no image files. */
 import * as THREE from 'three';
 import { COURT } from '../sim/physics';
+import { CORK, FOLDS, SKIRT, SORBET } from '../ui/logo';
 
 function canvas(w: number, h: number) {
   const c = document.createElement('canvas');
@@ -127,4 +128,59 @@ export function featherTexture() {
   g.fillStyle = 'rgba(30,40,70,0.7)';
   g.fillRect(0, 40, 256, 4);
   return tex(c);
+}
+
+const DISPLAY = "'DM Serif Display', Georgia, serif";
+
+/** Draws the Shuttl mark centred at (x, y), `size` pixels tall. */
+function drawMark(g: CanvasRenderingContext2D, x: number, y: number, size: number, skirt: string, cork: string, ground: string) {
+  const s = size / 100;
+  g.save();
+  g.translate(x - 6 * s, y + 8 * s); g.scale(s, s); g.rotate((35 * Math.PI) / 180);
+  g.fillStyle = skirt; g.fill(new Path2D(SKIRT));
+  g.strokeStyle = ground; g.lineCap = 'round'; g.lineWidth = 2;
+  g.beginPath();
+  for (const [fx, fy] of FOLDS) { g.moveTo(0, 12); g.lineTo(fx, fy); }
+  g.stroke();
+  g.lineWidth = 3; g.beginPath(); g.moveTo(-12, 12.5); g.lineTo(12, 12.5); g.stroke();
+  g.fillStyle = cork; g.beginPath(); g.arc(CORK.cx, CORK.cy, CORK.r, 0, Math.PI * 2); g.fill();
+  g.restore();
+}
+
+/**
+ * Branded boards and banners. Each slot is '@' (the mark with the shuttl wordmark), '*' (the mark
+ * alone) or plain text, set in the display face. Redrawn once the bundled font has loaded.
+ */
+export function brandTexture(slots: string[], bg: string, fg: string, w = 2048, h = 128, accent?: string, mark = { skirt: SORBET.peach, cork: SORBET.lavInk }) {
+  const { c, g } = canvas(w, h);
+  const draw = () => {
+    g.clearRect(0, 0, w, h);
+    g.fillStyle = bg; g.fillRect(0, 0, w, h);
+    if (accent) { g.fillStyle = accent; g.fillRect(0, h - h * 0.1, w, h * 0.1); }
+    const tall = h > w;
+    const slot = tall ? h / slots.length : w / slots.length;
+    slots.forEach((t, i) => {
+      const cx = tall ? w / 2 : slot * (i + 0.5), cy = tall ? slot * (i + 0.5) : h * 0.47;
+      const size = tall ? w * 0.8 : h * 0.78;
+      if (t === '*') { drawMark(g, cx, cy, size, mark.skirt, mark.cork, bg); return; }
+      g.fillStyle = fg; g.textBaseline = 'middle';
+      g.font = `italic 400 ${Math.round(h * (t === '@' ? 0.66 : 0.5))}px ${DISPLAY}`;
+      if (t === '@') {
+        const word = 'shuttl', tw = g.measureText(word).width, gap = size * 0.12;
+        const x0 = cx - (size * 0.8 + gap + tw) / 2;
+        drawMark(g, x0 + size * 0.4, cy, size, mark.skirt, mark.cork, bg);
+        g.textAlign = 'left';
+        g.fillText(word, x0 + size * 0.8 + gap, cy + h * 0.02);
+      } else {
+        g.textAlign = 'center';
+        g.fillText(t, cx, cy + h * 0.02);
+      }
+    });
+  };
+  draw();
+  const t = tex(c);
+  if (typeof document !== 'undefined' && document.fonts) {
+    void document.fonts.load(`italic 400 40px 'DM Serif Display'`).then(() => { draw(); t.needsUpdate = true; }).catch(() => {});
+  }
+  return t;
 }
