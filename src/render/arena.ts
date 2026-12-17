@@ -138,8 +138,8 @@ export class Arena {
 
   private boards() {
     const g = this.group;
-    const ad = boardTexture('SHUTTLE RUSH | OPEN 2026 | SHUTTLE RUSH', '#0a1230', '#c6f432', 2048, 128, '#ff6b5a');
-    const ad2 = boardTexture('BADDY | RALLY ON | BADDY', '#ff6b5a', '#0a1230', 2048, 128);
+    const ad = boardTexture('SHUTTL | OPEN 2026 | SHUTTL', '#0a1230', '#c6f432', 2048, 128, '#ff6b5a');
+    const ad2 = boardTexture('SHUTTL | RALLY ON | SHUTTL', '#ff6b5a', '#0a1230', 2048, 128);
     const mk = (tex: THREE.Texture, w: number, h: number, x: number, z: number, ry: number) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.12), [0, 0, 0, 0, 1, 1].map((k) => (k ? new THREE.MeshBasicMaterial({ map: tex }) : new THREE.MeshLambertMaterial({ color: 0x111827 }))));
       m.position.set(x, h / 2, z); m.rotation.y = ry; g.add(m);
@@ -148,7 +148,7 @@ export class Arena {
     mk(ad2, 12, 0.9, 0, MAT_L / 2 + 0.6, Math.PI);
     for (const sx of [-1, 1]) mk(sx < 0 ? ad2 : ad, MAT_L - 1, 0.6, sx * (MAT_W / 2 + 0.5), 0, sx * Math.PI / 2 * -1);
     // A long banner on the back wall.
-    const banner = new THREE.Mesh(new THREE.PlaneGeometry(24, 3), new THREE.MeshBasicMaterial({ map: boardTexture('SHUTTLE RUSH OPEN', '#0a1230', '#ffffff', 2048, 256, '#c6f432') }));
+    const banner = new THREE.Mesh(new THREE.PlaneGeometry(24, 3), new THREE.MeshBasicMaterial({ map: boardTexture('SHUTTL OPEN', '#0a1230', '#ffffff', 2048, 256, '#c6f432') }));
     banner.position.set(0, 9.4, HALL.zBack + 0.05);
     g.add(banner);
     for (const x of [-15, 15]) {

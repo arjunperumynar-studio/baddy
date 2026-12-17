@@ -1,9 +1,10 @@
 import './ui/styles.css';
-import { Game, type Settings, type SwingRead } from './sim/game';
+import { EARLY, Game, type Settings, type SwingRead } from './sim/game';
 import { SHOTS, type Swipe } from './sim/shots';
 import { Scene } from './render/scene';
 import { Input } from './ui/input';
 import { buzz, sfx, unlockAudio } from './ui/audio';
+import { CORK, FEATHERS } from './ui/logo';
 
 registerServiceWorker();
 
@@ -14,7 +15,7 @@ function loadSettings(): Settings {
   const d: Settings = { points: 11, difficulty: 'standard', lefty: false };
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
-    if (s.points === 11 || s.points === 21) d.points = s.points;
+    if (s.points === 11 || s.points === 15 || s.points === 21) d.points = s.points;
     if (s.difficulty === 'casual' || s.difficulty === 'standard' || s.difficulty === 'pro') d.difficulty = s.difficulty;
     if (typeof s.lefty === 'boolean') d.lefty = s.lefty;
   } catch { /* no storage */ }
@@ -44,6 +45,8 @@ const input = new Input($('touch'), {
   swipe: (s, age) => { if (state === 'play') game.swing(s, age); },
   drafting: (s) => { draft = s; },
   zoom: (f) => {
+    // Zoom is free on the menu and while a point is being served, then locks for the rally.
+    if ((state === 'play' && game.mode !== 'serve') || state === 'paused' || state === 'result') return;
     scene.zoom = Math.min(1.6, Math.max(0.6, scene.zoom * f));
     clearTimeout(zoomSave);
     zoomSave = window.setTimeout(() => { try { localStorage.setItem('baddy.zoom', String(scene.zoom)); } catch { /* no storage */ } }, 400);
@@ -66,7 +69,7 @@ for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
     const b = (e.target as HTMLElement).closest('button');
     if (!b) return;
     const k = seg.dataset.key!, v = b.dataset.v!;
-    if (k === 'points') settings.points = v === '21' ? 21 : 11;
+    if (k === 'points') settings.points = v === '21' ? 21 : v === '15' ? 15 : 11;
     if (k === 'difficulty') settings.difficulty = v as Settings['difficulty'];
     if (k === 'lefty') settings.lefty = v === 'true';
     input.lefty = settings.lefty;
@@ -78,6 +81,7 @@ syncSeg();
 const show = (id: string, on: boolean) => { $(id).hidden = !on; };
 function panels(which: string | null) {
   for (const id of ['menu', 'how', 'paused', 'result']) show(id, id === which);
+  if (which === 'how' && state === 'menu') show('menu', true);
   show('hud', state === 'play' || state === 'paused');
 }
 
@@ -94,7 +98,11 @@ diveBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropa
 window.addEventListener('keydown', (e) => { if (e.key === ' ' && state === 'play') { e.preventDefault(); game.dive(); } });
 $('again').onclick = startMatch;
 $('howBtn').onclick = () => panels('how');
-$('howBack').onclick = () => panels('menu');
+let helpInPlay = false;
+$('helpBtn').onclick = () => { if (state === 'play') { state = 'paused'; helpInPlay = true; panels('how'); } };
+$('howBack').onclick = () => {
+  if (helpInPlay) { helpInPlay = false; state = 'play'; panels(null); } else panels('menu');
+};
 $('pause').onclick = () => { if (state === 'play') { state = 'paused'; panels('paused'); } };
 $('resume').onclick = () => { state = 'play'; panels(null); };
 const toMenu = () => { state = 'menu'; game = attract(); panels('menu'); };
@@ -128,9 +136,31 @@ function hud() {
   if (g.rally >= 6) r.textContent = `Rally ${g.rally}`;
   diveBtn.classList.toggle('ready', g.canDive);
   diveBtn.style.visibility = g.mode === 'rally' ? 'visible' : 'hidden';
+  tip(g);
+}
+
+/** Context tips in the floating card at the bottom. Each one shows a few times, then retires. */
+const tipSeen: Record<string, number> = {};
+let tipKey = '';
+function tip(g: Game) {
   const side = settings.lefty ? 'left' : 'right';
-  $('hint').textContent = g.mode === 'serve' && g.server === 'p'
-    ? `Your serve: swipe up on the ${side}. Long for a deep serve, short for a short one.` : '';
+  let key = '', text = '';
+  if (g.mode === 'serve' && g.server === 'p') {
+    key = 'serve'; text = `Your serve: swipe up on the ${side}. Long for deep, short for short. Pinch to zoom now; it locks once the rally starts.`;
+  } else if (g.mode === 'serve') {
+    key = 'zoom'; text = 'Pinch to zoom while the serve is set up. The view locks once the rally starts.';
+  } else if (g.canDive) {
+    key = 'dive'; text = 'Out of reach? The Dive button is lit: tap it to throw yourself at the shuttle.';
+  } else if (g.rally <= 2 && g.mode === 'rally' && g.sh.lastHitter === 'a') {
+    key = 'ring'; text = `Swipe on the ${side} as the ring closes. Gold is Perfect; a touch early is safer than late.`;
+  }
+  if (key !== tipKey) {
+    if (tipKey) tipSeen[tipKey] = (tipSeen[tipKey] ?? 0) + 1;
+    tipKey = key;
+  }
+  const retired = key !== 'serve' && (tipSeen[key] ?? 0) >= 3;
+  const el = $('hint');
+  if (key && !retired) { $('hintText').textContent = text; el.classList.remove('off'); } else el.classList.add('off');
 }
 
 function handleEvents() {
@@ -188,7 +218,7 @@ function setPower(shot: string, power: number, label: string, tone: string, dt: 
   else {
     const w = game.level.window;
     m.style.opacity = '1';
-    m.style.left = `${50 + Math.max(-1.15, Math.min(1.15, dt / w)) * 40}%`;
+    m.style.left = `${50 + Math.max(-1.15, Math.min(1.15, dt / (dt < 0 ? w * EARLY : w))) * 40}%`;
   }
 }
 function showRead(r: SwingRead) {
@@ -209,6 +239,8 @@ function results(won: boolean) {
   if (state !== 'play') return;
   state = 'result';
   const g = game, s = g.stats;
+  if (s.longestRally > best) { best = s.longestRally; try { localStorage.setItem('shuttl.best', String(best)); } catch { /* no storage */ } }
+  showBest();
   $('resTitle').textContent = `${won ? 'You win' : 'CPU wins'} ${g.score.p}–${g.score.a}`;
   const items: [string, string][] = [
     ['Longest rally', String(s.longestRally)],
@@ -228,10 +260,12 @@ function results(won: boolean) {
 }
 
 // ------------------------------------------------------------------ overlay
+let overlayDt = 0;
 function drawOverlay(w: number, h: number) {
   const dpr = Math.min(devicePixelRatio, 2);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
+  if (state === 'menu' && $('how').hidden) drawToy(w, h, overlayDt);
   if (state !== 'play') return;
   const g = game;
   // Timing ring around the incoming shuttle: closes on the ideal moment.
@@ -241,7 +275,7 @@ function drawOverlay(w: number, h: number) {
       const s = scene.toScreen(g.sh.p, w, h);
       const r = 18 + Math.max(0, tt) * 120;
       const low = g.stamina < 30 ? 0.8 : 1;
-      const inWin = Math.abs(tt) <= g.level.window * low, perfect = Math.abs(tt) <= g.level.perfect * low;
+      const inWin = tt <= g.level.window * low * EARLY && -tt <= g.level.window * low, perfect = Math.abs(tt) <= g.level.perfect * low;
       ctx.lineWidth = 4;
       ctx.strokeStyle = perfect ? '#ffd23f' : inWin ? '#c6f432' : '#ffffffcc';
       ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, Math.PI * 2); ctx.stroke();
@@ -262,15 +296,127 @@ function drawOverlay(w: number, h: number) {
     ctx.fillStyle = '#ffffff66';
     ctx.beginPath(); ctx.arc(j.cx + dx, j.cy + dy, R * 0.38, 0, Math.PI * 2); ctx.fill();
   }
-  // The swipe stroke.
+  drawSwipe();
+}
+
+/**
+ * The swipe is drawn as its direction only: a soft line from where the thumb landed, eased towards
+ * the way the swipe is heading, which fades out after release.
+ */
+const trail = { x: 0, y: 0, a: 0, len: 0, alpha: 0, live: false };
+function drawSwipe() {
   const st = input.stroke;
   if (st && st.length > 1) {
-    ctx.strokeStyle = '#c6f432aa'; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    ctx.beginPath(); ctx.moveTo(st[0]!.x, st[0]!.y);
-    for (const p of st) ctx.lineTo(p.x, p.y);
-    ctx.stroke();
+    const a = st[0]!, b = st[st.length - 1]!;
+    const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+    if (d > 6) {
+      const ang = Math.atan2(dy, dx);
+      if (!trail.live) { trail.a = ang; trail.len = 0; }
+      let da = ang - trail.a;
+      while (da > Math.PI) da -= Math.PI * 2;
+      while (da < -Math.PI) da += Math.PI * 2;
+      trail.a += da * 0.35;
+      trail.len += (Math.min(150, d) - trail.len) * 0.35;
+      trail.x = a.x; trail.y = a.y; trail.alpha = 1; trail.live = true;
+    }
+  } else {
+    trail.live = false;
+    trail.alpha = Math.max(0, trail.alpha - 0.07);
   }
+  if (trail.alpha <= 0 || trail.len < 4) return;
+  const ex = trail.x + Math.cos(trail.a) * trail.len, ey = trail.y + Math.sin(trail.a) * trail.len;
+  const grad = ctx.createLinearGradient(trail.x, trail.y, ex, ey);
+  grad.addColorStop(0, 'rgba(198,244,50,0)');
+  grad.addColorStop(1, `rgba(198,244,50,${0.75 * trail.alpha})`);
+  ctx.strokeStyle = grad; ctx.lineCap = 'round'; ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.moveTo(trail.x, trail.y); ctx.lineTo(ex, ey); ctx.stroke();
+  ctx.fillStyle = `rgba(198,244,50,${0.85 * trail.alpha})`;
+  ctx.beginPath(); ctx.arc(ex, ey, 6, 0, Math.PI * 2); ctx.fill();
 }
+
+// ------------------------------------------------------------------ homepage: flick the shuttle, tilt the tile
+let best = 0;
+try { best = Number(localStorage.getItem('shuttl.best')) || 0; } catch { /* no storage */ }
+function showBest() { $('best').innerHTML = best ? `Best rally <b>${best}</b>` : 'Arcade badminton'; }
+showBest();
+const feathers = FEATHERS.map((d) => new Path2D(d));
+const toy = { x: 0, y: 0, fx: 0, fy: 0, tx: 0, ty: 0, t: 1, dur: 0.6, arc: 0, rot: 0, placed: false,
+  trail: [] as { x: number; y: number }[], bursts: [] as { x: number; y: number; t: number }[] };
+$('menu').addEventListener('pointerdown', (e) => {
+  if ((e.target as HTMLElement).closest('.tile') || !$('how').hidden) return;
+  unlockAudio();
+  const p = toyPos();
+  toy.fx = p.x; toy.fy = p.y; toy.tx = e.clientX; toy.ty = e.clientY; toy.t = 0;
+  const d = Math.hypot(toy.tx - toy.fx, toy.ty - toy.fy);
+  toy.dur = 0.35 + Math.min(0.45, d / 1400);
+  toy.arc = Math.min(220, 40 + d * 0.45);
+  sfx.hit(d > 500 ? 'smash' : d > 220 ? 'drive' : 'soft', false);
+  buzz(8);
+  $('menu').classList.add('flicked');
+});
+function toyPos() {
+  if (toy.t >= 1) return { x: toy.x, y: toy.y };
+  const k = toy.t, e = 1 - (1 - k) * (1 - k);
+  return { x: toy.fx + (toy.tx - toy.fx) * e, y: toy.fy + (toy.ty - toy.fy) * e - toy.arc * Math.sin(Math.PI * e) };
+}
+function drawToy(w: number, h: number, dt: number) {
+  if (!toy.placed || w !== lastW) { toy.x = w * (w > h ? 0.4 : 0.72); toy.y = h * (w > h ? 0.38 : 0.3); toy.placed = true; lastW = w; }
+  const before = toyPos();
+  if (toy.t < 1) {
+    toy.t = Math.min(1, toy.t + dt / toy.dur);
+    if (toy.t >= 1) { toy.x = toy.tx; toy.y = toy.ty; toy.bursts.push({ x: toy.x, y: toy.y, t: 0 }); sfx.land(); }
+  }
+  const p = toyPos();
+  const vx = p.x - before.x, vy = p.y - before.y;
+  const target = toy.t < 1 && Math.hypot(vx, vy) > 0.5 ? Math.atan2(-vx, vy) : 0.6 + Math.sin(performance.now() / 700) * 0.08;
+  let dr = target - toy.rot;
+  while (dr > Math.PI) dr -= Math.PI * 2;
+  while (dr < -Math.PI) dr += Math.PI * 2;
+  toy.rot += dr * Math.min(1, dt * 14);
+  const bob = toy.t >= 1 ? Math.sin(performance.now() / 600) * 5 : 0;
+  toy.trail.push({ x: p.x, y: p.y + bob });
+  if (toy.trail.length > 18) toy.trail.shift();
+  for (let i = 1; i < toy.trail.length; i++) {
+    const a = toy.trail[i - 1]!, b = toy.trail[i]!;
+    ctx.strokeStyle = `rgba(198,244,50,${(i / toy.trail.length) * 0.5})`;
+    ctx.lineWidth = 2 + (i / toy.trail.length) * 6; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  }
+  for (const b of toy.bursts) {
+    b.t += dt;
+    const k = b.t / 0.6;
+    ctx.strokeStyle = `rgba(198,244,50,${1 - k})`; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(b.x, b.y, 10 + k * 46, 0, Math.PI * 2); ctx.stroke();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2, r = 14 + k * 60;
+      ctx.fillStyle = i % 2 ? `rgba(255,107,90,${1 - k})` : `rgba(244,241,234,${1 - k})`;
+      ctx.beginPath(); ctx.arc(b.x + Math.cos(a) * r, b.y + Math.sin(a) * r, 3 * (1 - k) + 1, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  toy.bursts = toy.bursts.filter((b) => b.t < 0.6);
+  const s = Math.min(w, h) / 900;
+  ctx.save();
+  ctx.translate(p.x, p.y + bob); ctx.rotate(toy.rot); ctx.scale(s, s);
+  ctx.shadowColor = 'rgba(198,244,50,.55)'; ctx.shadowBlur = 24;
+  ctx.fillStyle = '#c6f432';
+  for (const f of feathers) ctx.fill(f);
+  ctx.fillStyle = '#ff6b5a';
+  ctx.beginPath(); ctx.arc(CORK.cx, CORK.cy, CORK.r, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+let lastW = 0;
+// The tile leans a little towards the pointer, or with the phone's tilt.
+const tile = $('tile');
+window.addEventListener('pointermove', (e) => {
+  if (state !== 'menu') return;
+  tile.style.setProperty('--ry', `${((e.clientX / innerWidth) - 0.5) * 8}deg`);
+  tile.style.setProperty('--rx', `${(0.5 - e.clientY / innerHeight) * 6}deg`);
+});
+window.addEventListener('deviceorientation', (e) => {
+  if (state !== 'menu' || e.gamma === null || e.beta === null) return;
+  tile.style.setProperty('--ry', `${Math.max(-6, Math.min(6, e.gamma / 6))}deg`);
+  tile.style.setProperty('--rx', `${Math.max(-5, Math.min(5, (45 - e.beta) / 9))}deg`);
+});
 
 // ------------------------------------------------------------------ loop
 let W = 0, H = 0;
@@ -294,6 +440,8 @@ function frame(now: number) {
   const preview = state === 'play' && draft ? game.previewTarget(draft) : null;
   livePower();
   scene.render(game, preview, dt, { attract: state === 'menu', markers: state === 'play' });
+  overlayDt = dt;
+  tile.style.setProperty('--fy', `${Math.sin(now / 900) * 4}px`);
   drawOverlay(W, H);
   requestAnimationFrame(frame);
 }

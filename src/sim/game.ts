@@ -9,7 +9,7 @@ export type Side = 'p' | 'a';
 export type Difficulty = 'casual' | 'standard' | 'pro';
 
 export interface Settings {
-  points: 11 | 21;
+  points: 11 | 15 | 21;
   difficulty: Difficulty;
   lefty: boolean;
 }
@@ -41,6 +41,8 @@ export const LEVELS: Record<Difficulty, Level> = {
 
 /** Horizontal reach from the body to the contact point, metres. */
 export const REACH = 1.4;
+/** The early side of the hit window is this much longer than the late side. */
+export const EARLY = 1.5;
 /** How far a dive can take the player to a low shuttle, metres. */
 export const DIVE_REACH = 3.3;
 const DIVE_SPEED = 7.5;
@@ -197,14 +199,16 @@ export class Game {
     const low = this.stamina < 30 ? 0.8 : 1;
     const w = this.level.window * low, pf = this.level.perfect * low;
     const dt = this.t - Math.min(ageMs, 250) / 1000 * this.timeScale - id.t;
-    if (Math.abs(dt) > w) {
+    // Early swings get a longer window than late ones: reaching out in front is easier than catching up.
+    const span = dt < 0 ? w * EARLY : w;
+    if (Math.abs(dt) > span) {
       this.emit({ type: 'swing', read: { shot: this.shotForPlayer(sw), power: sw.power, dt, timing: 'miss' } });
       return this.whiff(dt < 0 ? 'Too early' : 'Too late');
     }
     // A stretch past normal reach can't be Perfect and wobbles more the further it is.
     const stretch = Math.max(0, Math.min(1, (dist - REACH) / Math.max(0.1, this.level.reach - REACH)));
     const perfect = Math.abs(dt) <= pf && stretch < 0.25;
-    const q = perfect ? 0 : Math.max(Math.abs(dt) / w, stretch * 0.75);
+    const q = perfect ? 0 : Math.max(Math.abs(dt) / span, stretch * 0.75);
     const key = this.shotForPlayer(sw);
     const aim = aimPoint(key, sw, this.level.assist, this.level.overhit);
     const mishit = this.hit('p', key, aim.x, aim.depth, q, perfect, dt);
@@ -341,7 +345,7 @@ export class Game {
 
   private nextPoint() {
     const { p, a } = this.score;
-    const target = this.settings.points, cap = target === 21 ? 30 : 15;
+    const target = this.settings.points, cap = target === 21 ? 30 : target === 15 ? 21 : 15;
     const won = (x: number, y: number) => (x >= target && x - y >= 2) || x >= cap;
     if (won(p, a) || won(a, p)) {
       this.mode = 'over';

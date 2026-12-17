@@ -48,6 +48,22 @@ describe('player swing', () => {
     g.swing({ dir: 'up', long: true, aim: 0, power: 0.8 });
     expect(g.events.some((e) => e.type === 'hit' && e.who === 'p')).toBe(true);
   });
+
+  it('gives early swings more room than late ones', () => {
+    const at = (offset: number) => {
+      const g = new Game({ points: 11, difficulty: 'casual', lefty: false }, rng(1));
+      g.server = 'a';
+      let guard = 0;
+      while (!(g.ideal?.locked) && guard++ < 2000) g.update(1 / 120);
+      const w = g.level.window;
+      while (g.t < g.ideal!.t + offset * w) g.update(1 / 240);
+      g.events.length = 0;
+      g.swing({ dir: 'up', long: true, aim: 0, power: 0.8 });
+      return g.events.some((e) => e.type === 'hit' && e.who === 'p');
+    };
+    expect(at(-1.3)).toBe(true);
+    expect(at(1.3)).toBe(false);
+  });
 });
 
 describe('reading swipes', () => {

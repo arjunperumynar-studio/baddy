@@ -1,7 +1,7 @@
-# Shuttle Rush (Baddy)
+# Shuttl (repo: baddy)
 
 An original arcade badminton game for the phone, built as a PWA with TypeScript, Vite and Three.js.
-Held in landscape: the left half of the screen is an invisible joystick, the right half reads swipes as shots.
+Held either way up: the left half of the screen is an invisible joystick, the right half reads swipes as shots.
 Brief: https://claude.ai/artifact/SZLzfeBNFWuWjto1U8U8Ff
 
 ```sh
@@ -10,7 +10,7 @@ npm run dev       # play at http://localhost:5173 (add --host to open it from a 
 npm test          # unit tests (Vitest): physics, shot solver, swipes, a full AI-vs-AI match
 npm run typecheck
 npm run build     # static site in dist/, with a service worker that caches everything
-npm run icons     # render public/icons from the logo (headless Chrome)
+npm run icons     # render public/icons from the Shuttl mark in src/ui/logo.ts (headless Chrome)
 ```
 
 Same setup as Crates and Tilecraft (Vite, `base: './'`, the build-time service worker plugin in `build/`,
@@ -22,7 +22,7 @@ Same setup as Crates and Tilecraft (Vite, `base: './'`, the build-time service w
 | --- | --- |
 | `src/sim/physics.ts` | Shuttle flight: gravity plus quadratic drag (terminal speed 6.8 m/s) at a fixed 120 Hz, net collision, `solveLaunch` (finds the launch speed that lands a shot on a target and clears the net) |
 | `src/sim/shots.ts` | The shot table (clear, lift, drop, smash, jump smash, net kill, drive, net shot, block, serves), `readSwipe` and `shotFor` (contact height decides which shots are allowed) |
-| `src/sim/game.ts` | `Game`: serving, rally point scoring to 11 or 21 (win by 2, capped), the player's timing window and Perfect band, stamina, Rush meter, hit-stop, and the opponent AI. No rendering, so matches run headless in tests |
+| `src/sim/game.ts` | `Game`: serving, rally point scoring to 11, 15 or 21 (win by 2, capped), the player's timing window and Perfect band, stamina, Rush meter, hit-stop, and the opponent AI. No rendering, so matches run headless in tests |
 | `src/render/scene.ts` | Renders a match: camera (follows the shuttle a little, pinch or wheel zoom, landscape or portrait framing), shuttle with tumble on mishits, ribbon trail coloured by pace, and depth cues: shadow, drop line, expected-landing ring (lime in, coral out) and the reach ring |
 | `src/render/arena.ts` | The venue: a warehouse tournament hall with a show court, practice courts with players drilling, stands with an instanced crowd that cheers long rallies, ad boards, umpire's chair, trusses and lights |
 | `src/render/figure.ts` | Chibi players: the racket is aimed at the real contact point and turned through an overhead, forehand, backhand, underarm or diving stroke |
@@ -46,3 +46,13 @@ late falls short and pushed), and at the very edge it can come off the frame. Th
 | Pro | ±50 ms | ±15 ms | 1.4 m | Free, no landing preview, overhit goes long |
 
 Hits past 1.4 m are stretches: never Perfect, and they wobble more the further out they are.
+
+## Homepage and help
+
+The menu is the live attract-mode rally with a floating settings tile (Game to, Opponent, Hand) and a Start
+button; tap anywhere off the tile to flick the Shuttl mark across the screen. The tile leans with the pointer
+or the phone's tilt. Tips show in a floating card at the bottom during play, and the `?` button opens How to
+play as a bottom sheet. Pinch zoom works on the menu and during the serve, and locks once a rally starts.
+Early swings get 1.5 times the window of late ones (`EARLY` in `src/sim/game.ts`).
+
+Art direction, brand and homepage designs: https://claude.ai/artifact/CkpJ47HDm556WYRrnL2i7X
