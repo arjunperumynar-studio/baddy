@@ -35,10 +35,10 @@ export function glyph(skirt = '#fffaf5', cork = SORBET.lavInk, ground = SORBET.p
     + `<circle cx="${CORK.cx}" cy="${CORK.cy}" r="${CORK.r}" fill="${cork}"/></g>`;
 }
 
-/** The app icon: the mark on Sorbet peach. */
+/** The app icon: cream pleats and a peach cork on deep Sorbet ink, for contrast on any home screen. */
 export function iconSvg(): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="${SORBET.peach}"/>
-  <g transform="translate(232 272) scale(3.9)">${glyph()}</g>
+  <rect width="512" height="512" fill="${SORBET.ink}"/>
+  <g transform="translate(232 272) scale(3.9)">${glyph('#fff5ee', SORBET.peach, SORBET.ink)}</g>
 </svg>`;
 }
