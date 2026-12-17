@@ -3,18 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-    <meta name="theme-color" content="#070d22" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#ffb3a7" />
+    <meta name="color-scheme" content="light" />
     <meta name="description" content="Arcade badminton for the phone, in a warehouse tournament hall. One thumb moves, one thumb swings." />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Shuttl" />
     <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="preload" href="./fonts/dm-serif-display-italic.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png" />
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
     <title>Shuttl</title>
-    <meta name="claude:search" content="Shuttl is an arcade badminton game for the phone, played in portrait or landscape against a computer opponent on a 3D night-arena court. The left thumb runs with an invisible joystick and the right thumb swipes to play clears, drops, smashes, drives and net shots, timed to a shrinking ring. Rally point scoring to 11, 15 or 21 with three difficulty levels. A badminton sports game." />
+    <meta name="claude:search" content="Shuttl is an arcade badminton game for the phone, played in portrait or landscape against a computer opponent on a 3D pastel tournament court. The left thumb runs with an invisible joystick and the right thumb swipes to play clears, drops, smashes, drives and net shots, timed to a shrinking ring. Rally point scoring to 11, 15 or 21 with three difficulty levels. A badminton sports game." />
   </head>
   <body>
     <canvas id="gl"></canvas>
@@ -39,7 +40,7 @@
       </div>
     </div>
     <section id="menu">
-      <div class="brand"><svg class="mark" viewBox="-50 -50 100 100" aria-hidden="true"><g transform="rotate(35)"><path d="M-5.5 11 L5.5 11 L8.5 -40 Q0 -47 -8.5 -40 Z"/><path d="M-10 9.5 L-15.5 5.5 L-34 -31 Q-27.5 -39.5 -18.5 -37.5 Z"/><path d="M10 9.5 L15.5 5.5 L34 -31 Q27.5 -39.5 18.5 -37.5 Z"/><circle cx="0" cy="24" r="14"/></g></svg><h1>shuttl</h1></div>
+      <div class="brand"><svg class="mark" id="markSvg" viewBox="-50 -50 100 100" aria-hidden="true"></svg><h1>shuttl</h1></div>
       <p class="best" id="best"></p>
       <p class="flick">Tap anywhere to flick the shuttle</p>
       <div class="tile" id="tile">

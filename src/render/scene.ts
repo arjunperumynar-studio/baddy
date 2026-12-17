@@ -7,7 +7,8 @@ import { Arena, makeNet } from './arena';
 import { Figure } from './figure';
 import { featherTexture } from './textures';
 
-const LIME = 0xc6f432, CORAL = 0xff6b5a;
+// Sorbet: peach is you, lavender the opponent, mint means in, coral means out.
+const PEACH = 0xff9f90, LAV = 0xa58ee8, MINT = 0x3fbf8f, CORAL = 0xe8735f, INK = 0x3b2f4a;
 
 export class Scene {
   renderer: THREE.WebGLRenderer;
@@ -19,8 +20,8 @@ export class Scene {
   portrait = false;
   /** Debug: fixed camera position and look-at point, for close-ups in tests. */
   debugCam: { pos: [number, number, number]; look: [number, number, number] } | null = null;
-  private player = new Figure({ shirt: LIME, shorts: 0x10162c, skin: 0xe8b48f, hair: 0x2a1d14, shoes: 0xffffff, trim: 0x10162c }, CORAL);
-  private opp = new Figure({ shirt: CORAL, shorts: 0x10162c, skin: 0xa86f4c, hair: 0x111111, shoes: 0xffffff, trim: 0xffffff }, LIME);
+  private player = new Figure({ shirt: PEACH, shorts: INK, skin: 0xe8b48f, hair: 0x2a1d14, shoes: 0xffffff, trim: 0xfffaf5 }, 0x8f76de);
+  private opp = new Figure({ shirt: LAV, shorts: INK, skin: 0xa86f4c, hair: 0x111111, shoes: 0xffffff, trim: 0xfffaf5 }, CORAL);
   private shuttle = new THREE.Group();
   private shadow: THREE.Mesh;
   private drop: THREE.Line;
@@ -38,8 +39,8 @@ export class Scene {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
-    this.scene.background = new THREE.Color(0x0c1222);
-    this.scene.fog = new THREE.Fog(0x0c1222, 30, 70);
+    this.scene.background = new THREE.Color(0xfbe6dc);
+    this.scene.fog = new THREE.Fog(0xfbe6dc, 34, 80);
     this.scene.add(this.arena.group, makeNet(0, 0));
     this.scene.add(this.player.root, this.opp.root);
 
@@ -54,18 +55,18 @@ export class Scene {
     this.scene.add(this.shuttle);
 
     // Depth cues: a crisp shadow straight below, a faint drop line down to it, and the trail.
-    this.shadow = flat(new THREE.CircleGeometry(0.1, 20), 0x000000, 0.6);
-    this.drop = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.28 }));
+    this.shadow = flat(new THREE.CircleGeometry(0.1, 20), INK, 0.55);
+    this.drop = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: INK, transparent: true, opacity: 0.3 }));
     this.trail = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false, vertexColors: true }));
     this.trail.frustumCulled = false;
-    this.aimMark = flat(new THREE.RingGeometry(0.2, 0.28, 32), LIME, 0.85);
-    // Expected landing: a ring with a cross, lime when it lands in, coral when it's going out.
+    this.aimMark = flat(new THREE.RingGeometry(0.2, 0.28, 32), CORAL, 0.85);
+    // Expected landing: a ring with a cross, mint when it lands in, coral when it's going out.
     this.landMark = new THREE.Group();
     this.landMark.add(flat(new THREE.RingGeometry(0.26, 0.34, 32), 0xffffff, 0.9));
     const cross = flat(new THREE.PlaneGeometry(0.42, 0.05), 0xffffff, 0.9);
     const cross2 = cross.clone(); cross2.rotation.z = Math.PI / 2;
     this.landMark.add(cross, cross2);
-    this.reach = flat(new THREE.RingGeometry(REACH - 0.04, REACH, 48), LIME, 0.25);
+    this.reach = flat(new THREE.RingGeometry(REACH - 0.04, REACH, 48), 0xffffff, 0.5);
     this.scene.add(this.shadow, this.drop, this.trail, this.aimMark, this.landMark, this.reach);
   }
 
@@ -143,7 +144,7 @@ export class Scene {
       this.landMark.position.set(L.x, 0.02, L.z);
       const pulse = 1 + Math.sin(performance.now() / 120) * 0.08;
       this.landMark.scale.setScalar(pulse);
-      const c = sh.landingIn ? (sh.lastHitter === 'a' ? LIME : 0xffffff) : CORAL;
+      const c = sh.landingIn ? (sh.lastHitter === 'a' ? MINT : 0xffffff) : CORAL;
       this.landMark.children.forEach((m) => ((m as THREE.Mesh).material as THREE.MeshBasicMaterial).color.setHex(c));
     } else if (!sh.live && !sh.held && L) {
       // After it lands, keep the mark where it fell for a moment.
@@ -164,7 +165,7 @@ export class Scene {
     if (n < 2) { this.trail.visible = false; return; }
     this.trail.visible = true;
     const pos = new Float32Array(n * 2 * 3), col = new Float32Array(n * 2 * 3), idx: number[] = [];
-    const c = new THREE.Color(sp > 22 ? 0xff4a3d : sp > 13 ? 0xffb020 : 0xffffff);
+    const c = new THREE.Color(sp > 22 ? CORAL : sp > 13 ? 0xffc35a : 0xffffff);
     const right = new THREE.Vector3();
     for (let i = 0; i < n; i++) {
       const p = pts[i]!, q = pts[Math.min(n - 1, i + 1)]!, r = pts[Math.max(0, i - 1)]!;

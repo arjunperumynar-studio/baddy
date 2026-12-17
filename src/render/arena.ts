@@ -12,12 +12,12 @@ const HALL = { x: 30, zBack: -30, zFront: 24, h: 14 };
 const SIDE_X = [-19, -9.6, 9.6, 19];
 
 const LOOKS: Look[] = [
-  { shirt: 0xffffff, shorts: 0x1b2340, skin: 0xe8b48f, hair: 0x2a1d14, shoes: 0xffffff, trim: 0x1d5bd8 },
-  { shirt: 0x1d5bd8, shorts: 0xffffff, skin: 0xa86f4c, hair: 0x111111, shoes: 0x222222 },
-  { shirt: 0xffd23f, shorts: 0x222633, skin: 0xf1c7a1, hair: 0x6b3b1d, shoes: 0xffffff },
-  { shirt: 0x7a4dff, shorts: 0x222633, skin: 0xc68a63, hair: 0x111111, shoes: 0xdddddd },
-  { shirt: 0x24b47e, shorts: 0xffffff, skin: 0x8d5a3b, hair: 0x111111, shoes: 0x222222 },
-  { shirt: 0xff8a3d, shorts: 0x1b2340, skin: 0xf3d2b5, hair: 0xd9b26a, shoes: 0xffffff },
+  { shirt: 0xfffaf5, shorts: 0x3b2f4a, skin: 0xe8b48f, hair: 0x2a1d14, shoes: 0xffffff, trim: 0xffb3a7 },
+  { shirt: 0x7fc8f8, shorts: 0xffffff, skin: 0xa86f4c, hair: 0x111111, shoes: 0x3b2f4a },
+  { shirt: 0xffcf6e, shorts: 0x3b2f4a, skin: 0xf1c7a1, hair: 0x6b3b1d, shoes: 0xffffff },
+  { shirt: 0xb8a4f0, shorts: 0x3b2f4a, skin: 0xc68a63, hair: 0x111111, shoes: 0xffffff },
+  { shirt: 0x6fcfa5, shorts: 0xffffff, skin: 0x8d5a3b, hair: 0x111111, shoes: 0x3b2f4a },
+  { shirt: 0xf7a99b, shorts: 0x3b2f4a, skin: 0xf3d2b5, hair: 0xd9b26a, shoes: 0xffffff },
 ];
 
 export class Arena {
@@ -45,16 +45,16 @@ export class Arena {
     wall(HALL.x * 2, 0, HALL.zBack, 0);
     wall(HALL.zFront - HALL.zBack, -HALL.x, (HALL.zFront + HALL.zBack) / 2, Math.PI / 2);
     wall(HALL.zFront - HALL.zBack, HALL.x, (HALL.zFront + HALL.zBack) / 2, -Math.PI / 2);
-    const roof = new THREE.Mesh(new THREE.PlaneGeometry(HALL.x * 2, HALL.zFront - HALL.zBack), new THREE.MeshBasicMaterial({ color: 0x0c1222 }));
+    const roof = new THREE.Mesh(new THREE.PlaneGeometry(HALL.x * 2, HALL.zFront - HALL.zBack), new THREE.MeshBasicMaterial({ color: 0xf6dcd2 }));
     roof.rotation.x = Math.PI / 2; roof.position.set(0, HALL.h, (HALL.zFront + HALL.zBack) / 2);
     g.add(roof);
     this.trusses();
 
     // Courts: the show court, then practice courts either side.
-    const show = new THREE.Mesh(new THREE.PlaneGeometry(MAT_W, MAT_L), new THREE.MeshLambertMaterial({ map: courtTexture('#16337a', '#0d1f4d', '#ffffff', '#c6f432') }));
+    const show = new THREE.Mesh(new THREE.PlaneGeometry(MAT_W, MAT_L), new THREE.MeshLambertMaterial({ map: courtTexture('#8fd0b9', '#79bfa6', '#ffffff', '#ffb3a7') }));
     show.rotation.x = -Math.PI / 2; show.position.y = 0.01;
     g.add(show);
-    const practice = new THREE.MeshLambertMaterial({ map: courtTexture('#2f7d5a', '#225c45') });
+    const practice = new THREE.MeshLambertMaterial({ map: courtTexture('#c9b8f2', '#b6a3e8') });
     for (const x of SIDE_X) {
       for (const z of [0]) {
         const c = new THREE.Mesh(new THREE.PlaneGeometry(MAT_W, MAT_L), practice);
@@ -67,7 +67,7 @@ export class Arena {
     SIDE_X.forEach((x, i) => {
       for (const side of [1, -1]) {
         const look = LOOKS[(i * 2 + (side > 0 ? 0 : 1)) % LOOKS.length]!;
-        const fig = new Figure(look, i % 2 ? 0xffd23f : 0x3ad1ff);
+        const fig = new Figure(look, i % 2 ? 0xffcf6e : 0x7fc8f8);
         const pose: Pose = { x: x + (Math.random() - 0.5) * 2, z: side * (2.5 + Math.random() * 2), vx: 0, vz: 0, swingT: -9, swingShot: null, jumpT: -9 };
         this.extras.push({ fig, pose, facing: side, period: 1.4 + Math.random() * 0.6, off: Math.random() * 2 });
         g.add(fig.root);
@@ -131,28 +131,28 @@ export class Arena {
     for (const x of [-HALL.x + 0.3, HALL.x - 0.3]) for (let z = HALL.zBack + 4; z < HALL.zFront; z += 6) {
       beam(new THREE.Vector3(x, 0, z), new THREE.Vector3(x, HALL.h, z), 0.45);
     }
-    const im = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial({ color: 0x46506a }), parts.length);
+    const im = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial({ color: 0xf1d9d0 }), parts.length);
     parts.forEach((m, i) => im.setMatrixAt(i, m));
     this.group.add(im);
   }
 
   private boards() {
     const g = this.group;
-    const ad = boardTexture('SHUTTL | OPEN 2026 | SHUTTL', '#0a1230', '#c6f432', 2048, 128, '#ff6b5a');
-    const ad2 = boardTexture('SHUTTL | RALLY ON | SHUTTL', '#ff6b5a', '#0a1230', 2048, 128);
+    const ad = boardTexture('SHUTTL | OPEN 2026 | SHUTTL', '#fffaf5', '#e8735f', 2048, 128, '#b8a4f0');
+    const ad2 = boardTexture('SHUTTL | RALLY ON | SHUTTL', '#ffb3a7', '#3b2f4a', 2048, 128);
     const mk = (tex: THREE.Texture, w: number, h: number, x: number, z: number, ry: number) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.12), [0, 0, 0, 0, 1, 1].map((k) => (k ? new THREE.MeshBasicMaterial({ map: tex }) : new THREE.MeshLambertMaterial({ color: 0x111827 }))));
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.12), [0, 0, 0, 0, 1, 1].map((k) => (k ? new THREE.MeshBasicMaterial({ map: tex }) : new THREE.MeshLambertMaterial({ color: 0xead2c8 }))));
       m.position.set(x, h / 2, z); m.rotation.y = ry; g.add(m);
     };
     mk(ad, 12, 0.9, 0, -MAT_L / 2 - 0.6, 0);
     mk(ad2, 12, 0.9, 0, MAT_L / 2 + 0.6, Math.PI);
     for (const sx of [-1, 1]) mk(sx < 0 ? ad2 : ad, MAT_L - 1, 0.6, sx * (MAT_W / 2 + 0.5), 0, sx * Math.PI / 2 * -1);
     // A long banner on the back wall.
-    const banner = new THREE.Mesh(new THREE.PlaneGeometry(24, 3), new THREE.MeshBasicMaterial({ map: boardTexture('SHUTTL OPEN', '#0a1230', '#ffffff', 2048, 256, '#c6f432') }));
+    const banner = new THREE.Mesh(new THREE.PlaneGeometry(24, 3), new THREE.MeshBasicMaterial({ map: boardTexture('SHUTTL OPEN', '#fffaf5', '#3b2f4a', 2048, 256, '#ffb3a7') }));
     banner.position.set(0, 9.4, HALL.zBack + 0.05);
     g.add(banner);
     for (const x of [-15, 15]) {
-      const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 5), new THREE.MeshBasicMaterial({ map: boardTexture('', x < 0 ? '#c6f432' : '#ff6b5a', '#000', 64, 200), side: THREE.DoubleSide }));
+      const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 5), new THREE.MeshBasicMaterial({ map: boardTexture('', x < 0 ? '#b8a4f0' : '#ffb3a7', '#000', 64, 200), side: THREE.DoubleSide }));
       flag.position.set(x, 9.5, -12);
       g.add(flag);
     }
@@ -161,8 +161,8 @@ export class Arena {
   private stands() {
     const g = this.group;
     const rows = 9, z0 = -MAT_L / 2 - 2.2, depth = 0.85, rise = 0.48, w = 15;
-    const stepMat = new THREE.MeshLambertMaterial({ color: 0x1b2238 });
-    const edgeMat = new THREE.MeshLambertMaterial({ color: 0x2c3758 });
+    const stepMat = new THREE.MeshLambertMaterial({ color: 0xf4d6cb });
+    const edgeMat = new THREE.MeshLambertMaterial({ color: 0xe8beb1 });
     const seats: { x: number; y: number; z: number; ph: number }[] = [];
     for (let r = 0; r < rows; r++) {
       const step = new THREE.Mesh(new THREE.BoxGeometry(w, rise * (r + 1), depth), r % 2 ? stepMat : edgeMat);
@@ -176,7 +176,7 @@ export class Arena {
     const n = seats.length;
     const body = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.19, 0.22, 0.62, 7), new THREE.MeshLambertMaterial(), n);
     const head = new THREE.InstancedMesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshLambertMaterial(), n);
-    const shirts = [0xc6f432, 0xff6b5a, 0xffffff, 0x3ad1ff, 0xffd23f, 0x1d5bd8, 0x2a2f45, 0xff8a3d, 0x7a4dff];
+    const shirts = [0xffb3a7, 0xb8a4f0, 0xa8d8c8, 0xfffaf5, 0xffcf6e, 0x7fc8f8, 0xf7a99b, 0xe8735f, 0x8f76de, 0x3b2f4a];
     const skins = [0xf1c7a1, 0xe8b48f, 0xc68a63, 0xa86f4c, 0x8d5a3b, 0xf3d2b5];
     const col = new THREE.Color();
     for (let i = 0; i < n; i++) {
@@ -187,7 +187,7 @@ export class Arena {
     this.crowd = { body, head, seats };
     // Stairs to the stands at each end.
     for (const x of [-w / 2 - 0.6, w / 2 + 0.6]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1, rows * depth + 0.4), new THREE.MeshLambertMaterial({ color: 0x8892aa }));
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1, rows * depth + 0.4), new THREE.MeshLambertMaterial({ color: 0xd9b6ab }));
       rail.position.set(x, rows * rise * 0.5 + 0.5, z0 - (rows * depth) / 2);
       rail.rotation.x = Math.atan2(rows * rise, rows * depth);
       g.add(rail);
@@ -204,7 +204,7 @@ export class Arena {
     }
     const seat = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.08, 0.9), metal);
     seat.position.set(x, 1.8, 0); g.add(seat);
-    const ump = new Figure({ shirt: 0x1b2340, shorts: 0x1b2340, skin: 0xe8b48f, hair: 0x888888, shoes: 0x111111, trim: 0xc6f432 }, 0x1b2340);
+    const ump = new Figure({ shirt: 0x1b2340, shorts: 0x1b2340, skin: 0xe8b48f, hair: 0x888888, shoes: 0x111111, trim: 0xffb3a7 }, 0x1b2340);
     ump.root.position.set(x, 1.1, 0);
     ump.root.rotation.y = -Math.PI / 2;
     ump.root.scale.setScalar(0.92);
@@ -213,7 +213,7 @@ export class Arena {
 
   private lights() {
     const g = this.group;
-    g.add(new THREE.HemisphereLight(0x9fb4ff, 0x2a2230, 1.25));
+    g.add(new THREE.HemisphereLight(0xfff4ee, 0xd8c2d6, 1.35));
     const key = new THREE.DirectionalLight(0xfff2e0, 1.1);
     key.position.set(-6, 14, 8);
     g.add(key);
@@ -224,7 +224,7 @@ export class Arena {
       s.target.position.set(0, 0, z * 0.6);
       g.add(s, s.target);
     }
-    const beamMat = new THREE.MeshBasicMaterial({ color: 0xbfd8ff, transparent: true, opacity: 0.045, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    const beamMat = new THREE.MeshBasicMaterial({ color: 0xfff2e0, transparent: true, opacity: 0.03, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
     const panelMat = new THREE.MeshBasicMaterial({ color: 0xfff6e6 });
     for (const cx of [0, ...SIDE_X]) {
       for (const z of [-4.5, 0, 4.5]) {
@@ -244,13 +244,13 @@ export class Arena {
 function net(x: number, z: number) {
   const grp = new THREE.Group();
   const W = COURT.doublesHalfW;
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(W * 2, 0.76), new THREE.MeshBasicMaterial({ color: 0x0a0f1e, transparent: true, opacity: 0.55, side: THREE.DoubleSide }));
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(W * 2, 0.76), new THREE.MeshBasicMaterial({ color: 0x3b2f4a, transparent: true, opacity: 0.35, side: THREE.DoubleSide }));
   mesh.position.set(0, COURT.netH - 0.38, 0);
   const tape = new THREE.Mesh(new THREE.BoxGeometry(W * 2, 0.05, 0.02), new THREE.MeshBasicMaterial({ color: 0xffffff }));
   tape.position.y = COURT.netH;
   grp.add(mesh, tape);
   for (const px of [-W, W]) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, COURT.netH), new THREE.MeshLambertMaterial({ color: 0xdddddd }));
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, COURT.netH), new THREE.MeshLambertMaterial({ color: 0xb8a4f0 }));
     post.position.set(px, COURT.netH / 2, 0);
     grp.add(post);
   }

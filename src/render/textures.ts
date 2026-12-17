@@ -51,15 +51,15 @@ export function courtTexture(court: string, surround: string, line = '#ffffff', 
 
 export function concreteTexture() {
   const { c, g } = canvas(512, 512);
-  g.fillStyle = '#3a4150';
+  g.fillStyle = '#efdcd3';
   g.fillRect(0, 0, 512, 512);
   for (let i = 0; i < 26000; i++) {
-    const v = 40 + Math.random() * 50;
-    g.fillStyle = `rgba(${v},${v + 6},${v + 18},0.18)`;
+    const v = 205 + Math.random() * 40;
+    g.fillStyle = `rgba(${v},${v - 12},${v - 16},0.22)`;
     g.fillRect(Math.random() * 512, Math.random() * 512, 2 + Math.random() * 3, 2 + Math.random() * 3);
   }
   // Slab joints.
-  g.strokeStyle = 'rgba(15,18,26,0.55)';
+  g.strokeStyle = 'rgba(180,140,130,0.35)';
   g.lineWidth = 3;
   g.strokeRect(0, 0, 512, 512);
   return tex(c, [12, 12]);
@@ -68,8 +68,8 @@ export function concreteTexture() {
 export function wallTexture() {
   const { c, g } = canvas(256, 512);
   const grd = g.createLinearGradient(0, 0, 0, 512);
-  grd.addColorStop(0, '#202a44');
-  grd.addColorStop(1, '#2c3754');
+  grd.addColorStop(0, '#fde4dc');
+  grd.addColorStop(1, '#f6cfc2');
   g.fillStyle = grd;
   g.fillRect(0, 0, 256, 512);
   // Corrugated cladding.
@@ -86,12 +86,12 @@ export function wallTexture() {
 export function windowTexture() {
   const { c, g } = canvas(512, 128);
   const grd = g.createLinearGradient(0, 0, 0, 128);
-  grd.addColorStop(0, '#2b3f8f');
-  grd.addColorStop(0.6, '#c2587a');
-  grd.addColorStop(1, '#ffb36b');
+  grd.addColorStop(0, '#bfe3f7');
+  grd.addColorStop(0.6, '#e8dcfb');
+  grd.addColorStop(1, '#ffe2cf');
   g.fillStyle = grd;
   g.fillRect(0, 0, 512, 128);
-  g.fillStyle = '#141a2c';
+  g.fillStyle = '#e2bfb3';
   for (let x = 0; x < 512; x += 64) g.fillRect(x, 0, 6, 128);
   g.fillRect(0, 60, 512, 5);
   return tex(c, [8, 1]);

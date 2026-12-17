@@ -4,7 +4,7 @@ import { SHOTS, type Swipe } from './sim/shots';
 import { Scene } from './render/scene';
 import { Input } from './ui/input';
 import { buzz, sfx, unlockAudio } from './ui/audio';
-import { CORK, FEATHERS } from './ui/logo';
+import { CORK, FOLDS, SKIRT, SORBET, glyph } from './ui/logo';
 
 registerServiceWorker();
 
@@ -277,10 +277,10 @@ function drawOverlay(w: number, h: number) {
       const low = g.stamina < 30 ? 0.8 : 1;
       const inWin = tt <= g.level.window * low * EARLY && -tt <= g.level.window * low, perfect = Math.abs(tt) <= g.level.perfect * low;
       ctx.lineWidth = 4;
-      ctx.strokeStyle = perfect ? '#ffd23f' : inWin ? '#c6f432' : '#ffffffcc';
+      ctx.strokeStyle = perfect ? '#f0a92e' : inWin ? '#2fae7f' : '#3b2f4acc';
       ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, Math.PI * 2); ctx.stroke();
       ctx.lineWidth = 2;
-      ctx.strokeStyle = '#ffd23f88';
+      ctx.strokeStyle = '#f0a92e88';
       ctx.beginPath(); ctx.arc(s.x, s.y, 18, 0, Math.PI * 2); ctx.stroke();
     }
   }
@@ -288,12 +288,12 @@ function drawOverlay(w: number, h: number) {
   const j = input.joy;
   if (j) {
     const R = Math.min(w, h) * 0.11;
-    ctx.strokeStyle = '#ffffff55'; ctx.lineWidth = 3;
+    ctx.strokeStyle = '#3b2f4a55'; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(j.cx, j.cy, R, 0, Math.PI * 2); ctx.stroke();
     let dx = j.x - j.cx, dy = j.y - j.cy;
     const d = Math.hypot(dx, dy);
     if (d > R) { dx *= R / d; dy *= R / d; }
-    ctx.fillStyle = '#ffffff66';
+    ctx.fillStyle = '#3b2f4a40';
     ctx.beginPath(); ctx.arc(j.cx + dx, j.cy + dy, R * 0.38, 0, Math.PI * 2); ctx.fill();
   }
   drawSwipe();
@@ -326,11 +326,11 @@ function drawSwipe() {
   if (trail.alpha <= 0 || trail.len < 4) return;
   const ex = trail.x + Math.cos(trail.a) * trail.len, ey = trail.y + Math.sin(trail.a) * trail.len;
   const grad = ctx.createLinearGradient(trail.x, trail.y, ex, ey);
-  grad.addColorStop(0, 'rgba(198,244,50,0)');
-  grad.addColorStop(1, `rgba(198,244,50,${0.75 * trail.alpha})`);
+  grad.addColorStop(0, 'rgba(232,115,95,0)');
+  grad.addColorStop(1, `rgba(232,115,95,${0.75 * trail.alpha})`);
   ctx.strokeStyle = grad; ctx.lineCap = 'round'; ctx.lineWidth = 7;
   ctx.beginPath(); ctx.moveTo(trail.x, trail.y); ctx.lineTo(ex, ey); ctx.stroke();
-  ctx.fillStyle = `rgba(198,244,50,${0.85 * trail.alpha})`;
+  ctx.fillStyle = `rgba(232,115,95,${0.85 * trail.alpha})`;
   ctx.beginPath(); ctx.arc(ex, ey, 6, 0, Math.PI * 2); ctx.fill();
 }
 
@@ -339,7 +339,8 @@ let best = 0;
 try { best = Number(localStorage.getItem('shuttl.best')) || 0; } catch { /* no storage */ }
 function showBest() { $('best').innerHTML = best ? `Best rally <b>${best}</b>` : 'Arcade badminton'; }
 showBest();
-const feathers = FEATHERS.map((d) => new Path2D(d));
+const skirt = new Path2D(SKIRT);
+$('markSvg').innerHTML = glyph('#fffaf5', SORBET.lavInk, SORBET.peach);
 const toy = { x: 0, y: 0, fx: 0, fy: 0, tx: 0, ty: 0, t: 1, dur: 0.6, arc: 0, rot: 0, placed: false,
   trail: [] as { x: number; y: number }[], bursts: [] as { x: number; y: number; t: number }[] };
 $('menu').addEventListener('pointerdown', (e) => {
@@ -378,18 +379,18 @@ function drawToy(w: number, h: number, dt: number) {
   if (toy.trail.length > 18) toy.trail.shift();
   for (let i = 1; i < toy.trail.length; i++) {
     const a = toy.trail[i - 1]!, b = toy.trail[i]!;
-    ctx.strokeStyle = `rgba(198,244,50,${(i / toy.trail.length) * 0.5})`;
+    ctx.strokeStyle = `rgba(232,115,95,${(i / toy.trail.length) * 0.5})`;
     ctx.lineWidth = 2 + (i / toy.trail.length) * 6; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
   }
   for (const b of toy.bursts) {
     b.t += dt;
     const k = b.t / 0.6;
-    ctx.strokeStyle = `rgba(198,244,50,${1 - k})`; ctx.lineWidth = 3;
+    ctx.strokeStyle = `rgba(232,115,95,${1 - k})`; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(b.x, b.y, 10 + k * 46, 0, Math.PI * 2); ctx.stroke();
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2, r = 14 + k * 60;
-      ctx.fillStyle = i % 2 ? `rgba(255,107,90,${1 - k})` : `rgba(244,241,234,${1 - k})`;
+      ctx.fillStyle = i % 2 ? `rgba(184,164,240,${1 - k})` : `rgba(111,207,165,${1 - k})`;
       ctx.beginPath(); ctx.arc(b.x + Math.cos(a) * r, b.y + Math.sin(a) * r, 3 * (1 - k) + 1, 0, Math.PI * 2); ctx.fill();
     }
   }
@@ -397,10 +398,16 @@ function drawToy(w: number, h: number, dt: number) {
   const s = Math.min(w, h) / 900;
   ctx.save();
   ctx.translate(p.x, p.y + bob); ctx.rotate(toy.rot); ctx.scale(s, s);
-  ctx.shadowColor = 'rgba(198,244,50,.55)'; ctx.shadowBlur = 24;
-  ctx.fillStyle = '#c6f432';
-  for (const f of feathers) ctx.fill(f);
-  ctx.fillStyle = '#ff6b5a';
+  ctx.shadowColor = 'rgba(232,115,95,.45)'; ctx.shadowBlur = 22;
+  ctx.fillStyle = SORBET.peach;
+  ctx.fill(skirt);
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = '#fffaf5'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (const [x, y] of FOLDS) { ctx.moveTo(0, 12); ctx.lineTo(x, y); }
+  ctx.moveTo(-12, 12.5); ctx.lineTo(12, 12.5);
+  ctx.stroke();
+  ctx.fillStyle = SORBET.lavInk;
   ctx.beginPath(); ctx.arc(CORK.cx, CORK.cy, CORK.r, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 }
