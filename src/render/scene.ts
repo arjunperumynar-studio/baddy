@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { speed, type V3 } from '../sim/physics';
 import { REACH, type Game } from '../sim/game';
+
 import { Arena, makeNet } from './arena';
 import { Figure } from './figure';
 import { featherTexture } from './textures';
@@ -152,6 +153,7 @@ export class Scene {
     }
     this.reach.visible = opts.markers && sh.live && sh.lastHitter === 'a';
     this.reach.position.set(P.x, 0.018, P.z);
+    this.reach.scale.setScalar(g.level.reach / REACH);
     this.aimMark.visible = !!aim;
     if (aim) this.aimMark.position.set(aim.x, 0.022, aim.z);
     this.renderer.render(this.scene, this.camera);

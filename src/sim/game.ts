@@ -27,14 +27,16 @@ export interface Level {
   /** Opponent errors: chance per shot to misjudge and play it into the net or long. */
   aiBlunder: number;
   assist: 'snap' | 'free';
+  /** Player's horizontal reach, metres. Past REACH the hit is a stretch and comes off wobbly. */
+  reach: number;
   preview: boolean;
   overhit: boolean;
 }
 
 export const LEVELS: Record<Difficulty, Level> = {
-  casual: { window: 0.15, perfect: 0.05, aiSpeed: 3.5, aiReact: 0.34, aiError: 0.85, aiLeave: 0.4, aiBlunder: 0.07, assist: 'snap', preview: true, overhit: false },
-  standard: { window: 0.09, perfect: 0.03, aiSpeed: 4.3, aiReact: 0.24, aiError: 0.55, aiLeave: 0.75, aiBlunder: 0.035, assist: 'free', preview: true, overhit: false },
-  pro: { window: 0.05, perfect: 0.015, aiSpeed: 5.0, aiReact: 0.16, aiError: 0.3, aiLeave: 0.95, aiBlunder: 0.015, assist: 'free', preview: false, overhit: true },
+  casual: { window: 0.15, perfect: 0.05, aiSpeed: 3.5, aiReact: 0.34, aiError: 0.85, aiLeave: 0.4, aiBlunder: 0.07, assist: 'snap', reach: 2.1, preview: true, overhit: false },
+  standard: { window: 0.09, perfect: 0.03, aiSpeed: 4.3, aiReact: 0.24, aiError: 0.55, aiLeave: 0.75, aiBlunder: 0.035, assist: 'free', reach: 1.75, preview: true, overhit: false },
+  pro: { window: 0.05, perfect: 0.015, aiSpeed: 5.0, aiReact: 0.16, aiError: 0.3, aiLeave: 0.95, aiBlunder: 0.015, assist: 'free', reach: 1.4, preview: false, overhit: true },
 };
 
 /** Horizontal reach from the body to the contact point, metres. */
@@ -187,7 +189,8 @@ export class Game {
     P.kind = swingKindFor(P.contact, null);
     if (this.mode !== 'rally' || !sh.live || sh.lastHitter !== 'a') return;
     const id = this.ideal;
-    if (!id || hdist(id.pos, P) > REACH + 0.5) {
+    const dist = id ? hdist(id.pos, P) : Infinity;
+    if (!id || dist > this.level.reach + 0.5) {
       this.emit({ type: 'swing', read: { shot: this.shotForPlayer(sw), power: sw.power, dt: 0, timing: 'miss' } });
       return this.whiff('Too far');
     }
@@ -198,8 +201,10 @@ export class Game {
       this.emit({ type: 'swing', read: { shot: this.shotForPlayer(sw), power: sw.power, dt, timing: 'miss' } });
       return this.whiff(dt < 0 ? 'Too early' : 'Too late');
     }
-    const perfect = Math.abs(dt) <= pf;
-    const q = perfect ? 0 : Math.abs(dt) / w;
+    // A stretch past normal reach can't be Perfect and wobbles more the further it is.
+    const stretch = Math.max(0, Math.min(1, (dist - REACH) / Math.max(0.1, this.level.reach - REACH)));
+    const perfect = Math.abs(dt) <= pf && stretch < 0.25;
+    const q = perfect ? 0 : Math.max(Math.abs(dt) / w, stretch * 0.75);
     const key = this.shotForPlayer(sw);
     const aim = aimPoint(key, sw, this.level.assist, this.level.overhit);
     const mishit = this.hit('p', key, aim.x, aim.depth, q, perfect, dt);
@@ -449,7 +454,7 @@ export class Game {
       const q = pts[i]!;
       if (q.z < 0.2 || q.y < 0.08 || q.y > 1.5) continue;
       const d = hdist(q, this.P), ti = (i + 1) * DT;
-      if (d <= REACH || d > DIVE_REACH || (d - 0.9) / DIVE_SPEED > ti) continue;
+      if (d <= this.level.reach || d > Math.max(DIVE_REACH, this.level.reach + 1) || (d - 0.9) / DIVE_SPEED > ti) continue;
       if (!dive || q.y > dive.pos.y) dive = { t: this.t + ti, pos: q, locked: false };
     }
     let best: Ideal | null = null, bestScore = -Infinity;
@@ -457,8 +462,8 @@ export class Game {
       const q = pts[i]!;
       if (q.z < 0.2 || q.y < 0.1 || q.y > MAX_CONTACT_H) continue;
       const d = hdist(q, this.P);
-      if (d > REACH) continue;
-      const score = Math.min(q.y, 2.7) - 0.8 * d;
+      if (d > this.level.reach) continue;
+      const score = Math.min(q.y, 2.7) - 0.8 * d - (d > REACH ? 1.2 * (d - REACH) : 0);
       if (score > bestScore) { bestScore = score; best = { t: this.t + (i + 1) * DT, pos: q, locked: false }; }
     }
     if (best && best.t - this.t < 0.2) best.locked = true;

@@ -39,8 +39,10 @@ timed from when your finger starts to travel; inside the window you hit, in the 
 picked from where it is met. A low shuttle out of reach can be dived for (up to 3.3 m) with the Dive button. Towards the edges of the window the shot wobbles (early goes long and pulled,
 late falls short and pushed), and at the very edge it can come off the frame. The swipe's shape picks the shot, its tilt aims it and its speed sets depth.
 
-| Difficulty | Hit window | Perfect band | Aim |
-| --- | --- | --- | --- |
-| Casual | ±150 ms | ±50 ms | Snaps to left, centre or right |
-| Standard | ±90 ms | ±30 ms | Free |
-| Pro | ±50 ms | ±15 ms | Free, no landing preview, overhit goes long |
+| Difficulty | Hit window | Perfect band | Reach | Aim |
+| --- | --- | --- | --- | --- |
+| Casual | ±150 ms | ±50 ms | 2.1 m | Snaps to left, centre or right |
+| Standard | ±90 ms | ±30 ms | 1.75 m | Free |
+| Pro | ±50 ms | ±15 ms | 1.4 m | Free, no landing preview, overhit goes long |
+
+Hits past 1.4 m are stretches: never Perfect, and they wobble more the further out they are.
