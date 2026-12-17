@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#070d22" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="description" content="Arcade badminton for the phone. One thumb moves, one thumb swings." />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Shuttle Rush" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <title>Shuttle Rush</title>
+    <meta name="claude:search" content="Shuttle Rush is an arcade badminton game for the phone, played in landscape against a computer opponent on a 3D night-arena court. The left thumb runs with an invisible joystick and the right thumb swipes to play clears, drops, smashes, drives and net shots, timed to a shrinking ring. Rally point scoring to 11 or 21 with three difficulty levels. A badminton sports game." />
+  </head>
+  <body>
+    <canvas id="gl"></canvas>
+    <canvas id="fx"></canvas>
+    <div id="touch"></div>
+    <div id="hud" hidden>
+      <button id="pause" aria-label="Pause">II</button>
+      <div class="meter" id="stamina"><span>Stamina</span><i><b></b></i></div>
+      <div id="score"><span id="sp">0</span><em id="srvp"></em><small>YOU</small><small>CPU</small><em id="srva"></em><span id="sa">0</span></div>
+      <div class="meter right" id="rush"><span>Rush</span><i><b></b></i></div>
+      <div id="rally"></div>
+      <div id="callout"></div>
+      <div id="hint"></div>
+    </div>
+    <section id="menu" class="panel">
+      <h1>Shuttle Rush</h1>
+      <p class="sub">Arcade badminton. Left thumb runs, right thumb swings.</p>
+      <div class="row"><label>Game to</label><div class="seg" data-key="points"><button data-v="11">11</button><button data-v="21">21</button></div></div>
+      <div class="row"><label>Opponent</label><div class="seg" data-key="difficulty"><button data-v="casual">Casual</button><button data-v="standard">Standard</button><button data-v="pro">Pro</button></div></div>
+      <div class="row"><label>Left-handed</label><div class="seg" data-key="lefty"><button data-v="false">Off</button><button data-v="true">On</button></div></div>
+      <div class="buttons"><button id="play" class="primary">Play</button><button id="howBtn">How to play</button></div>
+    </section>
+    <section id="how" class="panel" hidden>
+      <h2>How to play</h2>
+      <p><b>Move:</b> touch anywhere on the <span class="side-move">left</span> half and drag. Double-tap there to dash back to base.</p>
+      <p><b>Hit:</b> swipe on the <span class="side-hit">right</span> half as the ring around the shuttle closes. Gold is a Perfect hit.</p>
+      <table>
+        <tr><td>Long swipe up</td><td>Clear (overhead) or lift (low)</td></tr>
+        <tr><td>Short swipe up</td><td>Drop (overhead) or net shot (low)</td></tr>
+        <tr><td>Fast swipe down</td><td>Smash, net kill at the tape, block when low</td></tr>
+        <tr><td>Swipe sideways</td><td>Drive</td></tr>
+      </table>
+      <p>Tilt a swipe left or right to aim. Meet the shuttle high to attack; if it drops below your waist you can only defend. Let shots that are going out fall.</p>
+      <p><b>Keyboard:</b> WASD or arrows to move, drag with the mouse on the right half to hit.</p>
+      <div class="buttons"><button id="howBack" class="primary">Got it</button></div>
+    </section>
+    <section id="paused" class="panel" hidden>
+      <h2>Paused</h2>
+      <div class="buttons"><button id="resume" class="primary">Resume</button><button id="quit">Quit match</button></div>
+    </section>
+    <section id="result" class="panel" hidden>
+      <h2 id="resTitle"></h2>
+      <div id="resStats"></div>
+      <div class="buttons"><button id="again" class="primary">Rematch</button><button id="toMenu">Menu</button></div>
+    </section>
+    <div id="rotate">Turn your phone sideways to play</div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
