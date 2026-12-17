@@ -10,17 +10,13 @@ registerServiceWorker();
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const KEY = 'baddy.settings.v1';
 
-type AppSettings = Settings & { view: 'landscape' | 'portrait' };
-
-function loadSettings(): AppSettings {
-  const d: AppSettings = { points: 11, difficulty: 'standard', lefty: false, view: 'landscape' };
+function loadSettings(): Settings {
+  const d: Settings = { points: 11, difficulty: 'standard', lefty: false };
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
     if (s.points === 11 || s.points === 21) d.points = s.points;
     if (s.difficulty === 'casual' || s.difficulty === 'standard' || s.difficulty === 'pro') d.difficulty = s.difficulty;
     if (typeof s.lefty === 'boolean') d.lefty = s.lefty;
-    const v = (s as Partial<AppSettings>).view;
-    if (v === 'portrait' || v === 'landscape') d.view = v;
   } catch { /* no storage */ }
   return d;
 }
@@ -58,10 +54,10 @@ input.lefty = settings.lefty;
 // ------------------------------------------------------------------ menus
 function syncSeg() {
   for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
-    const k = seg.dataset.key as keyof AppSettings;
+    const k = seg.dataset.key as keyof Settings;
     for (const b of seg.querySelectorAll<HTMLButtonElement>('button')) b.classList.toggle('on', String(settings[k]) === b.dataset.v);
   }
-  document.body.className = `want-${settings.view}${settings.lefty ? ' lefty' : ''}`;
+  document.body.className = settings.lefty ? 'lefty' : '';
   document.querySelectorAll('.side-move').forEach((e) => (e.textContent = settings.lefty ? 'right' : 'left'));
   document.querySelectorAll('.side-hit').forEach((e) => (e.textContent = settings.lefty ? 'left' : 'right'));
 }
@@ -73,7 +69,6 @@ for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
     if (k === 'points') settings.points = v === '21' ? 21 : 11;
     if (k === 'difficulty') settings.difficulty = v as Settings['difficulty'];
     if (k === 'lefty') settings.lefty = v === 'true';
-    if (k === 'view') settings.view = v === 'portrait' ? 'portrait' : 'landscape';
     input.lefty = settings.lefty;
     save(); syncSeg();
   });
@@ -92,7 +87,6 @@ function startMatch() {
   state = 'play';
   panels(null);
   void document.documentElement.requestFullscreen?.().catch(() => {});
-  void (screen.orientation as unknown as { lock?: (o: string) => Promise<void> })?.lock?.(settings.view).catch(() => {});
 }
 $('play').onclick = startMatch;
 const diveBtn = $('dive');
