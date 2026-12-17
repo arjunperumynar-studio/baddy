@@ -24,7 +24,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #score small { grid-row: 2; font-size: 11px; opacity: .7; text-align: center; }
 #score small:nth-of-type(1) { grid-column: 1; } #score small:nth-of-type(2) { grid-column: 6; }
 #sp { color: var(--peach-ink); } #sa { color: var(--lav-ink); }
-#score span { font-family: var(--display); font-style: italic; font-weight: 400; }
+#score span { font-family: var(--display); font-style: normal; font-weight: 400; }
 #score em { width: 8px; height: 8px; border-radius: 50%; grid-row: 1; }
 #score em.on { background: var(--gold); }
 .meter { top: max(14px, env(safe-area-inset-top)); left: 122px; width: 150px; font-size: 11px; opacity: .9; }
@@ -35,7 +35,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #rush.full b { background: var(--gold); }
 #rally { top: 74px; left: 50%; transform: translateX(-50%); font-weight: 800; font-size: 15px; opacity: 0; transition: opacity .2s; }
 #callout { top: 32%; left: 50%; transform: translate(-50%, -50%); font-size: 38px; font-weight: 900; text-align: center;
-  white-space: nowrap; opacity: 0; font-family: var(--display); font-style: italic; font-weight: 400; font-size: 46px;
+  white-space: nowrap; opacity: 0; font-family: var(--display); font-style: normal; font-weight: 400; font-size: 46px;
   text-shadow: 0 2px 0 #fffaf5, 0 4px 18px #3b2f4a55; }
 #callout.show { animation: pop .9s ease-out forwards; }
 #callout.perfect { color: #f0a92e; } #callout.good { color: #2fae7f; } #callout.bad { color: var(--peach-ink); }
@@ -55,8 +55,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .panel { position: fixed; inset: 0; margin: auto; width: min(560px, 92vw); height: fit-content; max-height: 94vh; overflow: auto;
   background: #fffaf5f5; color: var(--ink); border: 1px solid #3b2f4a14; border-radius: 24px; padding: 20px 24px; box-shadow: 0 20px 60px #3b2f4a40; }
 .panel[hidden], .sheet[hidden], #menu[hidden], #hud[hidden] { display: none; }
-h1 { margin: 0; font-size: 40px; line-height: 1.05; color: var(--peach-ink); font-weight: 400; font-family: var(--display); font-style: italic; }
-h2 { font-family: var(--display); font-style: italic; font-weight: 400; }
+h1 { margin: 0; font-size: 40px; line-height: 1.05; color: var(--peach-ink); font-weight: 400; font-family: var(--display); font-style: normal; }
+h2 { font-family: var(--display); font-style: normal; font-weight: 400; }
 h2 { margin: 0 0 10px; font-size: 28px; }
 .sub { margin: 4px 0 14px; opacity: .8; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0; }
@@ -66,7 +66,7 @@ h2 { margin: 0 0 10px; font-size: 28px; }
 .seg button.on { background: var(--ink); color: var(--cream); font-weight: 700; }
 .buttons { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
 .buttons button { min-height: 48px; padding: 0 22px; border-radius: 14px; border: 1px solid #3b2f4a26; background: #3b2f4a0a; font-weight: 700; }
-.buttons .primary { background: var(--peach); color: var(--ink); border: 0; flex: 1; font-family: var(--display); font-style: italic; font-weight: 400; font-size: 20px; }
+.buttons .primary { background: var(--peach); color: var(--ink); border: 0; flex: 1; font-family: var(--display); font-style: normal; font-weight: 400; font-size: 20px; }
 /* How to play: a floating sheet at the bottom of the screen. */
 .sheet { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(620px, 94vw);
   max-height: min(78vh, 640px); overflow: auto; padding: 18px 22px; border-radius: 26px; z-index: 5;
@@ -128,7 +128,7 @@ body.lefty #dive { right: auto; left: max(22px, env(safe-area-inset-left)); }
 #menu .brand { position: absolute; top: max(28px, env(safe-area-inset-top)); left: max(24px, env(safe-area-inset-left)); display: flex; align-items: center; gap: 8px; pointer-events: none; }
 #menu .mark { width: 52px; height: 52px; }
 #menu .mark { overflow: visible; }
-#menu h1 { font: italic 400 54px/1 var(--display); letter-spacing: -.5px; color: var(--ink); }
+#menu h1 { font: 400 54px/1 var(--display); letter-spacing: -.5px; color: var(--ink); }
 #menu .best { position: absolute; top: max(22px, env(safe-area-inset-top)); left: max(26px, env(safe-area-inset-left)); margin: 0; font-size: 13px; color: var(--mute); pointer-events: none; }
 #menu .best b { color: var(--ink); }
 #menu .flick { position: absolute; left: 0; right: 0; top: calc(max(22px, env(safe-area-inset-top)) + 28px); margin: 0; text-align: center; font-size: 13px; font-weight: 600;
@@ -140,7 +140,7 @@ body.lefty #dive { right: auto; left: max(22px, env(safe-area-inset-left)); }
   box-shadow: 0 30px 60px #3b2f4a33, inset 0 1px 0 #ffffff; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
   transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(var(--fy, 0px)); transition: transform .25s ease-out; }
 .tile-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; }
-.tile-head b { font: italic 400 20px/1 var(--display); }
+.tile-head b { font: 400 20px/1 var(--display); }
 .tile-head span { font-size: 12px; font-weight: 600; color: var(--peach-ink); }
 .tile .row { display: grid; grid-template-columns: 82px 1fr; margin: 0; gap: 8px; }
 .tile .row label { font-size: 12px; font-weight: 600; color: var(--mute); opacity: 1; }
@@ -148,7 +148,7 @@ body.lefty #dive { right: auto; left: max(22px, env(safe-area-inset-left)); }
 .tile .seg button { flex: 1; min-height: 36px; padding: 0 6px; border-radius: 11px; font-size: 14px; font-weight: 600; color: var(--mute); }
 .tile .seg button.on { background: var(--ink); color: var(--cream); }
 .start { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 60px; margin-top: 4px; border: 0; border-radius: 22px;
-  background: var(--peach); color: var(--ink); font: italic 400 26px/1 var(--display);
+  background: var(--peach); color: var(--ink); font: 400 26px/1 var(--display);
   box-shadow: 0 14px 30px #ffb3a780, inset 0 -4px 0 #0000001a; transition: transform .12s; animation: glow 2.4s ease-in-out infinite; }
 .start svg path { fill: var(--ink); stroke: var(--ink); stroke-width: 3; stroke-linejoin: round; }
 .start:active { transform: scale(.97); }

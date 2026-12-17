@@ -51,7 +51,7 @@ Hits past 1.4 m are stretches: never Perfect, and they wobble more the further o
 
 Sorbet palette (cream `#fff5ee`, peach `#ffb3a7` for you, lavender `#b8a4f0` for the opponent, mint for "in",
 gold `#ffcf6e` for Perfect, ink `#3b2f4a`), the pleated-skirt shuttle mark in `src/ui/logo.ts`, and DM Serif
-Display Italic for the wordmark, titles, callouts and score (bundled in `public/fonts`, SIL Open Font License;
+Display (upright) for the wordmark, titles, callouts and score (bundled in `public/fonts`, SIL Open Font License;
 UI text stays in the system sans).
 
 ## Homepage and help

@@ -164,7 +164,7 @@ export function brandTexture(slots: string[], bg: string, fg: string, w = 2048, 
       const size = tall ? w * 0.8 : h * 0.78;
       if (t === '*') { drawMark(g, cx, cy, size, mark.skirt, mark.cork, bg); return; }
       g.fillStyle = fg; g.textBaseline = 'middle';
-      g.font = `italic 400 ${Math.round(h * (t === '@' ? 0.66 : 0.5))}px ${DISPLAY}`;
+      g.font = `400 ${Math.round(h * (t === '@' ? 0.66 : 0.5))}px ${DISPLAY}`;
       if (t === '@') {
         const word = 'shuttl', tw = g.measureText(word).width, gap = size * 0.12;
         const x0 = cx - (size * 0.8 + gap + tw) / 2;
@@ -180,7 +180,7 @@ export function brandTexture(slots: string[], bg: string, fg: string, w = 2048, 
   draw();
   const t = tex(c);
   if (typeof document !== 'undefined' && document.fonts) {
-    void document.fonts.load(`italic 400 40px 'DM Serif Display'`).then(() => { draw(); t.needsUpdate = true; }).catch(() => {});
+    void document.fonts.load(`400 40px 'DM Serif Display'`).then(() => { draw(); t.needsUpdate = true; }).catch(() => {});
   }
   return t;
 }
