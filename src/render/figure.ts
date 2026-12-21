@@ -14,6 +14,12 @@ export interface Pose {
   contact?: { x: number; y: number; z: number };
   diveT?: number;
   downUntil?: number;
+  /** The stroke coming up, so the racket can take its backswing in time. */
+  prepT?: number;
+  prepKind?: SwingKind;
+  prepContact?: { x: number; y: number; z: number };
+  /** When the other side last hit: a small split-step hop. */
+  splitT?: number;
 }
 
 export interface Look { shirt: number; shorts: number; skin: number; hair: number; shoes: number; trim?: number }
@@ -58,14 +64,17 @@ const AXES: Record<SwingKind, THREE.Vector3> = {
   backhand: new THREE.Vector3(0, 1, 0),
   under: new THREE.Vector3(-1, 0, 0),
   underBack: new THREE.Vector3(-1, 0, 0),
-  dive: new THREE.Vector3(-1, 0, 0),
+  dive: new THREE.Vector3(1, 0, 0),
 };
 const SWING: Record<SwingKind, [number, number]> = {
   // [backswing, follow-through] in radians
-  overhead: [1.5, 1.7], forehand: [1.4, 1.5], backhand: [1.2, 1.3], under: [1.3, 1.2], underBack: [1.1, 1.1], dive: [0.7, 0.6],
+  overhead: [1.5, 1.7], forehand: [1.4, 1.5], backhand: [1.2, 1.3], under: [1.3, 1.2], underBack: [1.1, 1.1], dive: [0.35, -0.55],
 };
 const REST = new THREE.Quaternion().setFromUnitVectors(UP, new THREE.Vector3(0.25, 0.9, -0.35).normalize());
-const ease = (u: number) => u * u * (3 - 2 * u);
+const ease = (u: number) => { const c = Math.max(0, Math.min(1, u)); return c * c * (3 - 2 * c); };
+const clamp01 = (u: number) => Math.max(0, Math.min(1, u));
+/** Body lying full length in a dive, radians of forward pitch. */
+const LAY = 1.38;
 /** Free arm held out in front, shuttle in hand, before a serve. */
 const HOLD_X = 1.15, HOLD_Z = -0.15;
 
@@ -79,7 +88,14 @@ export class Figure {
   private phase = Math.random() * 6;
   private q = new THREE.Quaternion();
   private qa = new THREE.Quaternion();
+  private qi = new THREE.Quaternion();
+  private target = new THREE.Quaternion();
+  private from = new THREE.Quaternion();
   private v = new THREE.Vector3();
+  private shadow: THREE.Mesh;
+  private lastSwingT = -9;
+  /** Smoothed values, so leans and turns ease in and out instead of snapping with the velocity. */
+  private lean = { x: 0, z: 0, yaw: 0 };
   /** Set while this player holds the shuttle to serve: the free hand reaches out with it. */
   holding = false;
   private hold = 0;
@@ -127,60 +143,127 @@ export class Figure {
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.012;
     this.root.add(shadow);
+    this.shadow = shadow;
+    this.body.rotation.order = 'YXZ';
     this.arm.quaternion.copy(REST);
   }
 
   /** facing 1 looks towards -z, -1 towards +z. */
   pose(b: Pose, t: number, facing: number, dt = 1 / 60) {
+    dt = Math.min(dt, 0.1);
     this.root.position.set(b.x, 0, b.z);
     this.root.rotation.y = facing === 1 ? 0 : Math.PI;
     const sp = Math.hypot(b.vx, b.vz);
+    // Velocity in the body's own frame: forward towards the net, right to its right.
+    const fwd = -b.vz * facing, right = b.vx * facing;
     this.phase += dt * (4 + sp * 2.8);
     const stride = Math.min(1, sp / 4) * 0.8;
-    this.legL.rotation.x = Math.sin(this.phase) * stride;
-    this.legR.rotation.x = -Math.sin(this.phase) * stride;
+    const side = Math.min(1, Math.abs(right) / Math.max(0.5, sp));
     const kind: SwingKind = b.kind ?? (b.swingShot === 'lift' || b.swingShot === 'net' ? 'under' : 'overhead');
     const c = b.contact ?? { x: 0.4, y: kind === 'under' ? 0.8 : 2.3, z: 0.4 };
     const since = t - b.swingT;
+    if (b.swingT !== this.lastSwingT) { this.lastSwingT = b.swingT; this.from.copy(this.arm.quaternion); }
     const jump = t - b.jumpT;
     // A hop for the jump smash, and a little leap to reach a high overhead.
     const reachHop = kind === 'overhead' && c.y > 2.35 ? Math.max(0, Math.sin(Math.max(0, since + 0.12) / 0.45 * Math.PI)) * (c.y - 2.3) * 0.8 : 0;
-    const hop = (jump < 0.5 ? Math.sin((jump / 0.5) * Math.PI) * 0.5 : 0) + (since < 0.33 ? reachHop : 0);
-    const diving = b.diveT !== undefined && t - b.diveT < 1.6 && (b.downUntil === undefined || t < (b.downUntil ?? 0) + 0.35);
+    const split = t - (b.splitT ?? -9);
+    const splitHop = split < 0.26 && since > 0.3 ? Math.sin((split / 0.26) * Math.PI) * 0.07 : 0;
+    const hop = (jump < 0.5 ? Math.sin((jump / 0.5) * Math.PI) * 0.5 : 0) + (since < 0.33 ? reachHop : 0) + splitHop;
+    // Squash and stretch: stretch on take-off, squash on landing from a jump or a split step.
+    let squash = 0;
+    if (jump < 0.12) squash -= Math.sin((jump / 0.12) * Math.PI) * 0.07;
+    else if (jump >= 0.5 && jump < 0.66) squash += Math.sin(((jump - 0.5) / 0.16) * Math.PI) * 0.1;
+    if (split >= 0.26 && split < 0.38) squash += Math.sin(((split - 0.26) / 0.12) * Math.PI) * 0.05;
+    const k = 1 - Math.exp(-dt * 9);
+    const diving = b.diveT !== undefined && t - b.diveT < 2.4 && (b.downUntil === undefined || b.downUntil < b.diveT || t < b.downUntil + 0.5);
+    let shadowStretch = 0;
     if (diving) {
-      // Full stretch towards the shuttle, then lie there until getting up.
       const dv = t - (b.diveT ?? 0);
-      const k = Math.min(1, dv / 0.25);
-      const up = b.downUntil !== undefined && t > b.downUntil ? Math.min(1, (t - b.downUntil) / 0.35) : 0;
-      this.body.rotation.set(-1.35 * k * (1 - up), Math.atan2(-c.x, Math.max(0.2, c.z)) * k * (1 - up), 0);
-      this.body.position.y = (0.32 * k + Math.sin(Math.min(1, dv / 0.4) * Math.PI) * 0.15) * (1 - up);
-      this.legL.rotation.x = 0.2 * k; this.legR.rotation.x = 0.35 * k;
+      // Crouch and load, push off into a flat flight, land along the floor, then push back up.
+      const crouch = ease(dv / 0.1), fly = ease((dv - 0.1) / 0.22);
+      const down = b.downUntil !== undefined && b.downUntil > (b.diveT ?? 0);
+      const up = down && t > b.downUntil! ? ease((t - b.downUntil!) / 0.5) : 0;
+      const pitch = (0.35 * crouch + (LAY - 0.35) * fly) * (1 - up);
+      const yaw = Math.atan2(-c.x, Math.max(0.3, c.z)) * Math.max(crouch, fly) * (1 - up);
+      const arc = Math.sin(clamp01((dv - 0.1) / 0.32) * Math.PI) * 0.2;
+      const pushUp = up > 0 && up < 1 ? Math.sin(up * Math.PI) * 0.12 : 0;
+      this.body.rotation.set(-pitch, yaw, 0);
+      this.body.position.y = (-0.1 * crouch * (1 - fly) + (0.26 * fly + arc) * (1 - up)) + pushUp;
+      // Legs kick out behind in the flight and tuck back under to stand.
+      this.legL.rotation.set((0.5 * crouch - 0.8 * fly) * (1 - up), 0, -0.12 * fly * (1 - up));
+      this.legR.rotation.set((0.2 * crouch - 0.5 * fly) * (1 - up), 0, 0.12 * fly * (1 - up));
+      this.lean.x = 0; this.lean.z = 0; this.lean.yaw = 0;
+      shadowStretch = fly * (1 - up);
     } else {
-      this.body.position.y = hop + (sp < 0.4 ? Math.abs(Math.sin(t * 5 + this.phase)) * 0.03 : Math.abs(Math.sin(this.phase)) * 0.06);
-      // Lean into the run, and turn the shoulders into the stroke.
-      const twist = since < 0.6 ? (kind === 'backhand' || kind === 'underBack' ? 0.8 : kind === 'forehand' ? -0.4 : kind === 'overhead' ? -0.5 * (1 - ease(Math.min(1, since / 0.3))) : 0) * (1 - ease(Math.max(0, (since - 0.3) / 0.3))) : 0;
-      const lunge = since < 0.6 ? Math.min(0.35, Math.max(0, Math.hypot(c.x, c.z) - 0.7) * 0.4) * (1 - ease(Math.max(0, (since - 0.25) / 0.35))) : 0;
-      this.body.rotation.set(-b.vz * facing * 0.035 - lunge * Math.sign(c.z || 1), twist, -b.vx * facing * 0.035 + lunge * Math.sign(-c.x) * 0.5);
+      this.legL.rotation.set(Math.sin(this.phase) * stride * (1 - side * 0.6), 0, -Math.max(0, Math.sin(this.phase)) * side * stride * 0.45);
+      this.legR.rotation.set(-Math.sin(this.phase) * stride * (1 - side * 0.6), 0, Math.max(0, -Math.sin(this.phase)) * side * stride * 0.45);
+      // Lean into the run (forwards when running forwards), eased so it doesn't twitch.
+      this.lean.x += (-fwd * 0.04 - this.lean.x) * k;
+      this.lean.z += (-right * 0.035 - this.lean.z) * k;
+      const swinging = since < 0.6;
+      // Turn a little towards a sideways run, but square up for a stroke.
+      this.lean.yaw += ((swinging ? 0 : Math.max(-0.35, Math.min(0.35, -right * 0.07))) - this.lean.yaw) * k;
+      // Shoulders turn into the stroke; a low shot in front is a lunge onto the racket leg.
+      const pk = b.prepKind ?? kind;
+      const prepping = b.prepT !== undefined && b.prepT > 0 && t > b.prepT - 0.45 && t < b.prepT + 0.15 && since > 0.3;
+      const pu = prepping ? ease((t - (b.prepT! - 0.45)) / 0.3) : 0;
+      const prepTwist = pu * (pk === 'forehand' ? 0.45 : pk === 'backhand' || pk === 'underBack' ? -0.5 : pk === 'overhead' ? 0.4 : 0);
+      const twist = (since < 0.6 ? (kind === 'backhand' || kind === 'underBack' ? 0.8 : kind === 'forehand' ? -0.4 : kind === 'overhead' ? -0.5 * (1 - ease(since / 0.3)) : 0) * (1 - ease((since - 0.3) / 0.3)) : 0) + prepTwist;
+      const lungeAmt = since < 0.7 ? Math.min(0.35, Math.max(0, Math.hypot(c.x, c.z) - 0.7) * 0.4) * ease(since / 0.08) * (1 - ease((since - 0.3) / 0.4)) : 0;
+      const lowLunge = (kind === 'under' || kind === 'underBack') && c.z > 0.2 ? lungeAmt / 0.35 : 0;
+      this.body.position.y = hop - 0.12 * lowLunge + (sp < 0.4 ? Math.abs(Math.sin(t * 5 + this.phase)) * 0.03 : Math.abs(Math.sin(this.phase)) * 0.06);
+      this.body.rotation.set(this.lean.x - lungeAmt * Math.sign(c.z || 1), twist + this.lean.yaw, this.lean.z + lungeAmt * Math.sign(-c.x) * 0.5);
+      if (lowLunge > 0) {
+        this.legR.rotation.x += 0.9 * lowLunge;
+        this.legL.rotation.x -= 0.55 * lowLunge;
+      }
     }
+    const sy = 1 - squash, sxz = 1 / Math.sqrt(sy);
+    this.body.scale.set(S * sxz, S * sy, S * sxz);
+    this.shadow.scale.set(1 - 0.1 * shadowStretch, 1 + 1.6 * shadowStretch, 1);
+    this.shadow.position.set(0, 0.012, -0.75 * shadowStretch);
+    this.shadow.rotation.z = diving ? -Math.atan2(-c.x, Math.max(0.3, c.z)) * shadowStretch : 0;
 
     // Aim the racket at the contact point, then turn it through the stroke about the swing axis.
-    this.v.set(c.x / S - SHOULDER.x, (c.y - hop) / S - SHOULDER.y, -c.z / S).normalize();
-    this.q.setFromUnitVectors(UP, this.v);
+    this.aimAt(c, this.q);
     const [back, through] = SWING[kind];
-    let a: number | null;
-    if (since < 0.06) a = back * (1 - ease(since / 0.06));
-    else if (since < 0.28) a = -through * ease((since - 0.06) / 0.22);
-    else a = null;
-    if (a !== null) {
-      this.qa.setFromAxisAngle(AXES[kind], a);
+    const follow = 1 - Math.exp(-dt * 14);
+    if (since >= 0 && since < 0.05) {
+      // Into the contact from wherever the racket was (ideally already in its backswing).
+      this.target.setFromAxisAngle(AXES[kind], back * 0.15).multiply(this.q);
+      this.arm.quaternion.slerpQuaternions(this.from, this.target, ease(since / 0.05));
+    } else if (since >= 0.05 && since < 0.27) {
+      this.qa.setFromAxisAngle(AXES[kind], back * 0.15 - (through + back * 0.15) * ease((since - 0.05) / 0.22));
       this.arm.quaternion.copy(this.qa.multiply(this.q));
-    } else if (since < 0.7 && !diving) {
+    } else if (diving) {
+      // Reaching out along the floor at the shuttle, then held there until getting up.
+      const dv = t - (b.diveT ?? 0);
+      const reachOut = since < 2 && since >= 0.27;
+      this.target.setFromAxisAngle(AXES.dive, reachOut ? -through : back * ease(dv / 0.2)).multiply(this.q);
+      const up = b.downUntil !== undefined && b.downUntil > (b.diveT ?? 0) && t > b.downUntil;
+      this.arm.quaternion.slerp(up ? REST : this.target, up ? Math.min(1, dt * 6) : follow);
+    } else if (since >= 0.27 && since < 0.7) {
       this.qa.setFromAxisAngle(AXES[kind], -through);
-      this.arm.quaternion.copy(this.qa.multiply(this.q)).slerp(REST, ease((since - 0.28) / 0.42));
-    } else if (!diving) this.arm.quaternion.slerp(REST, Math.min(1, dt * 8));
+      this.arm.quaternion.copy(this.qa.multiply(this.q)).slerp(REST, ease((since - 0.27) / 0.43));
+    } else if (b.prepT !== undefined && b.prepT > 0 && t > b.prepT - 0.45 && t < b.prepT + 0.15) {
+      // Racket back and ready before the shuttle arrives.
+      const pk = b.prepKind ?? 'overhead';
+      this.aimAt(b.prepContact ?? c, this.target);
+      this.qa.setFromAxisAngle(AXES[pk], SWING[pk][0] * 0.9);
+      this.target.premultiply(this.qa);
+      this.arm.quaternion.slerp(this.target, follow * ease((t - (b.prepT - 0.45)) / 0.2));
+    } else this.arm.quaternion.slerp(REST, Math.min(1, dt * 8));
+
     this.hold += ((this.holding ? 1 : 0) - this.hold) * Math.min(1, dt * 10);
-    const swingFree = Math.sin(this.phase) * stride * 0.8 - (since < 0.4 && kind === 'overhead' ? 2.2 * (1 - ease(since / 0.4)) : 0);
-    this.e.set(swingFree * (1 - this.hold) + HOLD_X * this.hold, 0, 0.3 + (HOLD_Z - 0.3) * this.hold);
+    if (diving) {
+      // Free arm out in front for the landing, then pushing off the floor.
+      const dv = t - (b.diveT ?? 0);
+      const up = b.downUntil !== undefined && b.downUntil > (b.diveT ?? 0) && t > b.downUntil ? ease((t - b.downUntil) / 0.5) : 0;
+      this.e.set(2.4 * ease((dv - 0.08) / 0.2) * (1 - up) + 1.2 * Math.sin(up * Math.PI), 0, 0.3);
+    } else {
+      const swingFree = Math.sin(this.phase) * stride * 0.8 - (since < 0.4 && kind === 'overhead' ? 2.2 * (1 - ease(since / 0.4)) : 0);
+      this.e.set(swingFree * (1 - this.hold) + HOLD_X * this.hold, 0, 0.3 + (HOLD_Z - 0.3) * this.hold);
+    }
     this.qf.setFromEuler(this.e);
     // Balance: the free hand points up at a high shuttle as it comes in, and through an overhead
     // or smash, the way real players use it to line up the hit.
@@ -200,6 +283,16 @@ export class Figure {
     }
     if (this.point > 0.01) this.qf.slerp(this.qp, this.point);
     this.free.quaternion.copy(this.qf);
+  }
+
+  /** The arm rotation that points the racket from the shoulder at a contact point given in the body frame. */
+  private aimAt(c: { x: number; y: number; z: number }, out: THREE.Quaternion) {
+    this.body.updateMatrix();
+    this.v.set(c.x, c.y, -c.z).sub(this.body.position)
+      .applyQuaternion(this.qi.copy(this.body.quaternion).invert()).divide(this.body.scale);
+    this.v.x -= SHOULDER.x; this.v.y -= SHOULDER.y;
+    if (this.v.lengthSq() < 1e-6) this.v.set(0, 1, 0);
+    return out.setFromUnitVectors(UP, this.v.normalize());
   }
 
   /** Where the free hand is in the world (for the held shuttle). */

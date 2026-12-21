@@ -65,6 +65,14 @@ export const EARLY = 1.5;
 export const DIVE_REACH = 3.3;
 const DIVE_SPEED = 7.5;
 const DIVE_COST = 20;
+/** The feet stop this far short of the shuttle: the body lies out along the floor and the racket reaches it. */
+const DIVE_LAY = 2.45;
+/** A dive only goes for a shuttle in front: its forward share of the distance must be at least this. */
+const DIVE_FRONT = 0.45;
+/** A swipe this recent still counts as reaching for the shuttle when the dive launches, seconds. */
+const DIVE_SWIPE_MEMORY = 0.6;
+/** Only a low shuttle is worth diving for, metres. */
+const DIVE_MAX_H = 1.0;
 
 /** Which stroke the racket makes, from where the shuttle is met relative to the body. */
 export type SwingKind = 'overhead' | 'forehand' | 'backhand' | 'under' | 'underBack' | 'dive';
@@ -95,6 +103,12 @@ export interface Body {
   diveT: number;
   /** On the floor after a dive until this time. */
   downUntil: number;
+  /** The next stroke being prepared for, so the racket can take its backswing before contact. */
+  prepT: number;
+  prepKind: SwingKind;
+  prepContact: V3;
+  /** When the other side last hit: the split-step hop. */
+  splitT: number;
 }
 
 /** Where a doubles player stands: front or back in attack, left or right in defence. */
@@ -118,9 +132,14 @@ export interface Player {
   move: { x: number; z: number };
   dashing: boolean;
   ideal: Ideal | null;
-  /** A low shuttle out of normal reach that a dive can still get to. */
+  /**
+   * A low shuttle in front that is out of normal reach but a dive can still get to. Reaching for it
+   * (running at it, or swiping) throws the player into a dive automatically at the last moment.
+   */
   diveSpot: Ideal | null;
   diving: Ideal | null;
+  /** The swipe that asked for a dive, kept until the dive launches. */
+  reachSwipe: { sw: Swipe; t: number } | null;
   swingLock: number;
   plan: Plan | null;
   reactAt: number;
@@ -219,7 +238,7 @@ export class Game {
           profile, stats: effectiveStats(profile),
           slot, team, ctrl: ctrls[slot] ?? (slot === 0 ? 'human' : 'ai'), body: mkBody(0, sideSign(team) * BASE_Z),
           court: i === 0 ? 'R' : 'L', role: i === 0 ? 'right' : 'left', stamina: 100, move: { x: 0, z: 0 }, dashing: false,
-          ideal: null, diveSpot: null, diving: null, swingLock: 0, plan: null, reactAt: 0,
+          ideal: null, diveSpot: null, diving: null, reachSwipe: null, swingLock: 0, plan: null, reactAt: 0,
         });
       }
     }
@@ -271,6 +290,12 @@ export class Game {
       return;
     }
     if (this.t < me.swingLock || this.t < P.downUntil || me.diving) return;
+    // Out of reach but a dive can get there: the swipe becomes the reach for it.
+    if (this.mode === 'rally' && !me.ideal && this.canDiveSlot(slot)) {
+      me.reachSwipe = { sw, t: this.t };
+      me.swingLock = this.t + 0.3;
+      return;
+    }
     me.swingLock = this.t + 0.3;
     P.swingT = this.t;
     P.swingShot = null;
@@ -341,24 +366,59 @@ export class Game {
     return { x: -sx * across + aim * 0.45 * sideSign(this.players[slot]!.team), depth: d0 + (d1 - d0) * power };
   }
 
-  /** Can the local player dive for the incoming shuttle right now? */
+  /** Could the local player dive for the incoming shuttle right now? */
   get canDive() { return this.canDiveSlot(this.you); }
   canDiveSlot(slot: number) {
     const me = this.players[slot]!;
     return !!me.diveSpot && !me.diving && me.stamina >= DIVE_COST && this.t >= me.body.downUntil && this.mode === 'rally';
   }
 
-  /** Throws the player full length at a low shuttle out of reach; plays a drop and leaves them on the floor. */
-  dive(slot = this.you) {
-    const me = this.players[slot]!;
-    if (!this.canDiveSlot(slot) || !this.isHuman(me)) return;
-    me.diving = me.diveSpot;
-    me.stamina -= DIVE_COST / me.stats.stamina;
-    const P = me.body;
+  /** Is the local player in a dive (in the air or on the floor)? */
+  get isDiving() { return !!this.me.diving || this.t < this.P.downUntil; }
+
+  /**
+   * Dives automatically: when no normal hit is possible, the player is reaching for a low shuttle in
+   * front (pushing the stick towards it, or has swiped at it) and waiting any longer would be too late.
+   */
+  private autoDive(pl: Player) {
+    const spot = pl.diveSpot, P = pl.body, s = sideSign(pl.team);
+    if (!spot || !this.canDiveSlot(pl.slot) || !this.isHuman(pl) || pl.ideal) return;
+    if (pl.reachSwipe && this.t - pl.reachSwipe.t > DIVE_SWIPE_MEMORY) pl.reachSwipe = null;
+    const dx = spot.pos.x - P.x, dz = spot.pos.z - P.z, d = Math.hypot(dx, dz);
+    // The stick is from the player's own view; turn it into world directions.
+    const mx = pl.move.x * s, mz = pl.move.z * s, m = Math.hypot(mx, mz);
+    const towards = m > 0.3 && (mx * dx + mz * dz) / (m * d) > 0.55;
+    if (!towards && !pl.reachSwipe) return;
+    // Launch as late as still gets there: a little anticipation crouch, then the flight.
+    const lead = 0.12 + Math.max(0, d - DIVE_LAY) / DIVE_SPEED;
+    if (spot.t - this.t > lead) return;
+    pl.diving = spot;
+    pl.stamina -= DIVE_COST / pl.stats.stamina;
     P.diveT = this.t;
     P.kind = 'dive';
     P.swingShot = 'dive';
-    P.contact = this.rel(P, me.diving!.pos, me.team);
+    P.contact = this.rel(P, spot.pos, pl.team);
+    P.prepT = -9;
+  }
+
+  /**
+   * The return off a dive: soft and short, aimed by the swipe if there was one. The further the
+   * stretch and the lower the shuttle, the weaker it comes off, and some go into the net.
+   */
+  private diveReturn(pl: Player, stretch: number) {
+    const sh = this.sh, sw = pl.reachSwipe?.sw ?? null;
+    pl.reachSwipe = null;
+    const low = clamp((0.6 - sh.p.y) / 0.5, 0, 1);
+    const weak = clamp(0.35 + 0.4 * stretch + 0.25 * low, 0, 1);
+    const aim = sw ? clamp(sw.aim, -1, 1) * 1.6 * sideSign(pl.team) : this.openX(pl.team, 1.3);
+    const d = SHOTS.dive.depth;
+    const power = sw ? Math.min(1, sw.power) : 0.35;
+    const depth = d[0] + (d[1] - d[0]) * power * (1 - 0.5 * weak);
+    // Less power behind it: sometimes not enough to clear the tape.
+    const netChance = 0.12 + 0.3 * weak;
+    const scale = this.rand() < netChance ? 0.62 + this.rand() * 0.12 : 1;
+    this.hit(pl.slot, 'dive', aim, depth, 0.25 + 0.35 * weak, false, 0, scale);
+    this.emit({ type: 'swing', slot: pl.slot, read: { shot: 'dive', power: power * (1 - 0.5 * weak), dt: 0, timing: scale < 1 ? 'mishit' : 'good' } });
   }
 
   /** A world point in a body's own frame: x to its right, y up, z forward (towards the net). */
@@ -403,12 +463,13 @@ export class Game {
     for (const pl of this.players) {
       if (!this.isHuman(pl)) { pl.ideal = pl.diveSpot = null; continue; }
       this.updateIdeal(pl);
+      this.autoDive(pl);
+      if (pl.diving) pl.body.contact = this.rel(pl.body, pl.diving.pos, pl.team);
       if (pl.diving && this.t >= pl.diving.t) {
+        const reach = hdist(pl.diving.pos, pl.body);
         pl.diving = null;
         if (sh.live && sh.lastHitter !== pl.team && this.mode === 'rally') {
-          const d = SHOTS.dive.depth;
-          this.hit(pl.slot, 'dive', this.openX(pl.team, 1.3), d[0] + this.rand() * (d[1] - d[0]), 0.3, false);
-          this.emit({ type: 'swing', slot: pl.slot, read: { shot: 'dive', power: 0.4, dt: 0, timing: 'good' } });
+          this.diveReturn(pl, clamp((reach - DIVE_LAY) / (DIVE_REACH - DIVE_LAY), 0, 1));
         }
         pl.body.downUntil = this.t + 0.9;
       }
@@ -461,7 +522,7 @@ export class Game {
       else { x = cx * 1.5; z = 3.7; }
       Object.assign(pl.body, mkBody(x, s * z));
       pl.role = court === 'R' ? (s > 0 ? 'right' : 'left') : (s > 0 ? 'left' : 'right');
-      pl.ideal = pl.diveSpot = pl.diving = pl.plan = null;
+      pl.ideal = pl.diveSpot = pl.diving = pl.plan = pl.reachSwipe = null;
       pl.dashing = false;
     }
     this.sh.held = true;
@@ -491,7 +552,7 @@ export class Game {
   }
 
   /** Plays the shot; returns true if it was a mishit off the frame. `aimX` is a world x; `dt` is the signed timing error. */
-  private hit(slot: number, key: ShotKey, aimX: number, depth: number, q: number, perfect: boolean, dt = 0): boolean {
+  private hit(slot: number, key: ShotKey, aimX: number, depth: number, q: number, perfect: boolean, dt = 0, scale = 1): boolean {
     const pl = this.players[slot]!, who = pl.team;
     const sh = this.sh, s = sideSign(who), body = pl.body;
     const shot = SHOTS[key];
@@ -523,6 +584,7 @@ export class Game {
     if (sh.held) { from.y = 1.0; }
     let v = solveLaunch(from, { x: tx, z: -s * tz }, shot.angle + (mishit ? 10 * (this.rand() - 0.3) : 0));
     if (mishit) v = { x: v.x * 0.9, y: v.y, z: v.z * 0.9 };
+    if (scale !== 1) v = { x: v.x * scale, y: v.y * scale, z: v.z * scale };
     const boost = (rush ? 1.2 : perfect ? 1.06 : 1) * pl.stats.power;
     if (boost !== 1 && shot.pace === 'smash') v = { x: v.x * boost, y: v.y * boost, z: v.z * boost };
     sh.v = v;
@@ -546,9 +608,11 @@ export class Game {
     body.contact = this.rel(body, from, who);
     body.kind = swingKindFor(body.contact, key);
     if (key === 'jumpSmash') body.jumpT = this.t;
+    body.prepT = -9;
     for (const o of this.players) {
       o.ideal = null;
       o.plan = null;
+      if (o.team !== who) o.body.splitT = this.t;
       if (o.team !== who) o.reactAt = this.t + (this.isHuman(o) ? 0 : this.level.aiReact);
     }
     this.owner = { p: null, a: null };
@@ -639,16 +703,21 @@ export class Game {
   private updateIdeal(pl: Player) {
     const sh = this.sh, P = pl.body, s = sideSign(pl.team);
     // Only the receiver may return a serve.
-    if (!sh.live || sh.lastHitter === pl.team || (sh.serve && pl.slot !== this.receiverSlot)) { pl.ideal = null; pl.diveSpot = null; return; }
+    if (!sh.live || sh.lastHitter === pl.team || (sh.serve && pl.slot !== this.receiverSlot)) {
+      pl.ideal = null; pl.diveSpot = null; P.prepT = -9;
+      return;
+    }
     if (pl.ideal?.locked) { pl.diveSpot = null; return; }
     const { pts } = predict(sh.p, sh.v, 2.5);
     // A dive reaches further but only for a low shuttle, and only if the player can get there in time.
     let dive: Ideal | null = null;
     for (let i = 0; i < pts.length; i++) {
       const q = pts[i]!;
-      if (q.z * s < 0.2 || q.y < 0.08 || q.y > 1.5) continue;
+      if (q.z * s < 0.2 || q.y < 0.08 || q.y > DIVE_MAX_H) continue;
       const d = hdist(q, P), ti = (i + 1) * DT;
-      if (d <= this.level.reach || d > Math.max(DIVE_REACH, this.level.reach + 1) || (d - 0.9) / DIVE_SPEED > ti) continue;
+      if (d <= this.level.reach || d > Math.max(DIVE_REACH, this.level.reach + 1) || Math.max(0, d - DIVE_LAY) / DIVE_SPEED + 0.1 > ti) continue;
+      // Only in front: a dive goes forwards (or forwards and across), never backwards.
+      if (((P.z - q.z) * s) / d < DIVE_FRONT) continue;
       if (!dive || q.y > dive.pos.y) dive = { t: this.t + ti, pos: q, locked: false };
     }
     let best: Ideal | null = null, bestScore = -Infinity;
@@ -662,7 +731,17 @@ export class Game {
     }
     if (best && best.t - this.t < 0.2) best.locked = true;
     pl.ideal = best;
-    pl.diveSpot = best && best.pos.y > 0.6 ? null : dive;
+    // Dive only when no normal hit is possible.
+    pl.diveSpot = best ? null : dive;
+    this.prep(P, best ? best.t : -9, best?.pos ?? null, pl.team);
+  }
+
+  /** Marks the stroke a body is getting ready for, for the backswing animation. */
+  private prep(b: Body, t: number, pos: V3 | null, who: Side) {
+    b.prepT = t;
+    if (!pos) return;
+    b.prepContact = this.rel(b, pos, who);
+    b.prepKind = swingKindFor(b.prepContact, null);
   }
 
   private moveBodies() {
@@ -676,7 +755,9 @@ export class Game {
         else if (dv) {
           // Launch at the shuttle, stopping an arm and racket short of it.
           const dx = dv.pos.x - P.x, dz = dv.pos.z - P.z, d = Math.hypot(dx, dz);
-          const v = d > 0.85 ? Math.min(DIVE_SPEED * 1.2, (d - 0.85) / Math.max(0.05, dv.t - this.t) + 1) : 0;
+          // A short crouch first, then the push off.
+          const crouch = this.t - P.diveT < 0.1;
+          const v = !crouch && d > DIVE_LAY ? Math.min(DIVE_SPEED * 1.2, (d - DIVE_LAY) / Math.max(0.05, dv.t - this.t) + 1) : 0;
           tx = d > 0 ? (dx / d) * v : 0; tz = d > 0 ? (dz / d) * v : 0;
           P.vx = tx; P.vz = tz;
         } else if (this.mode !== 'serve' && (pl.move.x || pl.move.z)) {
@@ -774,6 +855,7 @@ export class Game {
         if (plan.leave) { tx = body.x; tz = body.z; vmax = 0; }
         else {
           tx = plan.pos.x; tz = plan.pos.z + s * 0.15; vmax = sp;
+          if (!plan.done) this.prep(body, plan.t, plan.pos, pl.team);
           if (!plan.done && this.t >= plan.t) {
             plan.done = true;
             if (hdist(sh.p, body) < REACH + 0.25 && sh.p.y < MAX_CONTACT_H + 0.1 && sh.p.z * s > 0) this.brainHit(pl);
@@ -858,7 +940,10 @@ export class Game {
 }
 
 function mkBody(x: number, z: number): Body {
-  return { x, z, vx: 0, vz: 0, swingT: -9, swingShot: null, jumpT: -9, kind: 'overhead', contact: v3(0.35, 2.2, 0.3), diveT: -9, downUntil: -9 };
+  return {
+    x, z, vx: 0, vz: 0, swingT: -9, swingShot: null, jumpT: -9, kind: 'overhead', contact: v3(0.35, 2.2, 0.3), diveT: -9, downUntil: -9,
+    prepT: -9, prepKind: 'overhead', prepContact: v3(0.35, 2.2, 0.3), splitT: -9,
+  };
 }
 
 export { speed };

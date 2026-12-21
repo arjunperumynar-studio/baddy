@@ -57,7 +57,7 @@ When the shuttle is coming to you, the game predicts its path and picks the idea
 point you can reach from where you stand. A ring closes on the shuttle as that moment nears. The swing is
 timed from when your finger starts to travel; inside the window you hit, in the gold centre it is a Perfect
 (more pace, no spread, Rush meter). You can be on any side of the shuttle (reach 1.4 m); the stroke is
-picked from where it is met. A low shuttle out of reach can be dived for (up to 3.3 m) with the Dive button. Towards the edges of the window the shot wobbles (early goes long and pulled,
+picked from where it is met. A low shuttle in front that is out of reach is dived for automatically (up to 3.3 m) when you keep running at it or swipe at it; the dive return is soft and short, weaker the further the stretch, and some catch the net. Towards the edges of the window the shot wobbles (early goes long and pulled,
 late falls short and pushed), and at the very edge it can come off the frame. The swipe's shape picks the shot, its tilt aims it and its speed sets depth.
 
 | Difficulty | Hit window | Perfect band | Reach | Aim |
