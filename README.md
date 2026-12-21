@@ -81,8 +81,8 @@ UI text stays in the system sans).
 The app opens on a short animated sequence on Sorbet ink (`src/ui/splash.ts`): the pleated fan opens, the cork
 drops in, the mark tips to its lean and "shuttl" rises. Tap to skip; reduced-motion users get a quick fade.
 
-The menu is the live attract-mode rally with a floating tile holding the Start button and How to play. The
-sliders button at the top right opens Settings on a page of its own (Mode, Game to, Opponent, Hand, Lighting,
+The menu is the live attract-mode rally with one floating bottom bar: How to play on the left, Start game in
+the middle and Settings on the right. Settings opens on a page of its own (Mode, Game to, Opponent, Hand, Lighting,
 Look), in the same floating tile, with a back arrow to the menu. The tiles lean with the pointer or the phone's
 tilt. In the polished look the players' parts have rounded rims and thin, soft plum outlines. Tips show in a floating card at the bottom during play, and the `?` button opens How to
 play as a bottom sheet. Pinch zoom works on the menu and during the serve, and locks once a rally starts.
