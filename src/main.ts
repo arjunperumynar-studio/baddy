@@ -104,9 +104,6 @@ function startMatch() {
   void document.documentElement.requestFullscreen?.().catch(() => {});
 }
 $('play').onclick = startMatch;
-const diveBtn = $('dive');
-diveBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (state === 'play') game.dive(); });
-window.addEventListener('keydown', (e) => { if (e.key === ' ' && state === 'play') { e.preventDefault(); game.dive(); } });
 $('again').onclick = startMatch;
 $('howBtn').onclick = () => panels('how');
 let helpInPlay = false;
@@ -145,8 +142,6 @@ function hud() {
   const r = $('rally');
   r.style.opacity = g.rally >= 6 && g.mode === 'rally' ? '1' : '0';
   if (g.rally >= 6) r.textContent = `Rally ${g.rally}`;
-  diveBtn.classList.toggle('ready', g.canDive);
-  diveBtn.style.visibility = g.mode === 'rally' ? 'visible' : 'hidden';
   tip(g);
 }
 
@@ -161,7 +156,7 @@ function tip(g: Game) {
   } else if (g.mode === 'serve') {
     key = 'zoom'; text = 'Pinch to zoom while the serve is set up. The view locks once the rally starts.';
   } else if (g.canDive) {
-    key = 'dive'; text = 'Out of reach? The Dive button is lit: tap it to throw yourself at the shuttle.';
+    key = 'dive'; text = 'Out of reach? Keep running at it or swipe, and you\'ll dive for it. Dives come back soft and can find the net.';
   } else if (g.rally <= 2 && g.mode === 'rally' && g.sh.lastHitter === 'a') {
     key = 'ring'; text = `Swipe on the ${side} as the ring closes. Gold is Perfect; a touch early is safer than late.`;
   }
@@ -184,6 +179,7 @@ function handleEvents() {
         if (shot.pace === 'smash') scene.kick(e.rush ? 0.35 : 0.18);
         if (e.who === 'p') {
           if (e.rush) callout('RUSH!', 'perfect');
+          else if (e.shot === 'dive') callout('Dive!', 'good');
           else if (e.mishit) callout('Mishit!', 'bad');
           else if (e.perfect) callout('Perfect', 'perfect');
           buzz(shot.pace === 'smash' ? 30 : e.perfect ? 12 : 6);
