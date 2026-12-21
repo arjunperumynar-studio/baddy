@@ -41,17 +41,29 @@
     </div>
     <section id="menu">
       <p class="best" id="best" hidden></p>
-      <p class="flick">Tap anywhere to flick the shuttle</p>
-      <div class="tile" id="tile">
+      <button id="setBtn" class="icon-btn" aria-label="Settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m4 0h3M4 17h3m4 0h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></svg>
+      </button>
+      <div class="tile home-tile">
+        <button id="play" class="start"><svg width="18" height="20" viewBox="0 0 18 20" aria-hidden="true"><path d="M2 2 L16 10 L2 18 Z"/></svg>Start game</button>
+        <div class="tile-foot"><button id="howBtn">How to play</button><span id="ver"></span></div>
+      </div>
+    </section>
+    <section id="settings" hidden>
+      <div class="tile">
+        <header class="topbar">
+          <button id="setBack" class="icon-btn" aria-label="Back to home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
+          <h2>Settings</h2>
+          <span></span>
+        </header>
         <div class="tile-head"><b>Match setup</b><span>Rally scoring</span></div>
         <div class="row"><label>Mode</label><div class="seg" data-key="format"><button data-v="singles">Singles</button><button data-v="doubles">Doubles</button></div></div>
         <div class="row"><label>Game to</label><div class="seg" data-key="points"><button data-v="11">11</button><button data-v="15">15</button><button data-v="21">21</button></div></div>
         <div class="row"><label>Opponent</label><div class="seg" data-key="difficulty"><button data-v="casual">Casual</button><button data-v="standard">Standard</button><button data-v="pro">Pro</button></div></div>
+        <div class="tile-head"><b>Game</b></div>
         <div class="row"><label>Hand</label><div class="seg" data-key="lefty"><button data-v="false">Right</button><button data-v="true">Left</button></div></div>
         <div class="row"><label>Lighting</label><div class="seg" data-key="lights"><button data-v="soft">Soft</button><button data-v="normal">Normal</button><button data-v="bright">Bright</button></div></div>
         <div class="row"><label>Look</label><div class="seg" data-key="look"><button data-v="polished">Polished</button><button data-v="classic">Classic</button></div></div>
-        <button id="play" class="start"><svg width="18" height="20" viewBox="0 0 18 20" aria-hidden="true"><path d="M2 2 L16 10 L2 18 Z"/></svg>Start game</button>
-        <div class="tile-foot"><button id="howBtn">How to play</button><span id="ver"></span></div>
       </div>
     </section>
     <section id="how" class="sheet" hidden>

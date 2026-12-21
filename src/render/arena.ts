@@ -254,10 +254,10 @@ function net(x: number, z: number) {
   tape.position.y = COURT.netH;
   grp.add(mesh, tape);
   if (polished) {
-    // A faint tint behind the mesh, an ink edge under the tape and along the bottom cord.
+    // A faint tint behind the mesh, a soft plum edge under the tape and along the bottom cord.
     const tint = new THREE.Mesh(new THREE.PlaneGeometry(W * 2, 0.76), new THREE.MeshBasicMaterial({ color: 0x3b2f4a, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false }));
     tint.position.copy(mesh.position);
-    const ink = new THREE.MeshBasicMaterial({ color: 0x3b2f4a });
+    const ink = new THREE.MeshBasicMaterial({ color: 0x75648a });
     const edge = new THREE.Mesh(new THREE.BoxGeometry(W * 2, 0.012, 0.024), ink);
     edge.position.y = COURT.netH - 0.028;
     const cord = new THREE.Mesh(new THREE.BoxGeometry(W * 2, 0.014, 0.014), ink);

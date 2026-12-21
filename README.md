@@ -81,9 +81,10 @@ UI text stays in the system sans).
 The app opens on a short animated sequence on Sorbet ink (`src/ui/splash.ts`): the pleated fan opens, the cork
 drops in, the mark tips to its lean and "shuttl" rises. Tap to skip; reduced-motion users get a quick fade.
 
-The menu is the live attract-mode rally with a floating settings tile (Mode, Game to, Opponent, Hand, Lighting, Look) and a Start
-button; tap anywhere off the tile to flick the Shuttl mark across the screen. The tile leans with the pointer
-or the phone's tilt. Tips show in a floating card at the bottom during play, and the `?` button opens How to
+The menu is the live attract-mode rally with a floating tile holding the Start button and How to play. The
+sliders button at the top right opens Settings on a page of its own (Mode, Game to, Opponent, Hand, Lighting,
+Look), in the same floating tile, with a back arrow to the menu. The tiles lean with the pointer or the phone's
+tilt. In the polished look the players' parts have rounded rims and thin, soft plum outlines. Tips show in a floating card at the bottom during play, and the `?` button opens How to
 play as a bottom sheet. Pinch zoom works on the menu and during the serve, and locks once a rally starts.
 Early swings get 1.5 times the window of late ones (`EARLY` in `src/sim/game.ts`).
 Lighting (Soft by default, Normal, Bright) sets the renderer's exposure and is kept in `localStorage` as

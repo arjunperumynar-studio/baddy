@@ -73,14 +73,48 @@ const geo = {
   sockStripe: new THREE.CylinderGeometry(0.081, 0.081, 0.018, 12),
   sole: new THREE.SphereGeometry(0.1, 12, 8).scale(1.08, 0.32, 1.5).translate(0, -0.42, -0.04),
 };
-/** Ink outline for the polished look: the back faces of each part, pushed out along its normals. */
+/**
+ * A cylinder with its top and bottom rims rounded over, for the polished look's soft edges.
+ * UVs run up the height like a cylinder's side, so kit textures land where they did before.
+ */
+function rounded(rTop: number, rBot: number, h: number, radial: number, r: number) {
+  const pts: THREE.Vector2[] = [new THREE.Vector2(0, -h / 2)];
+  const arc = (cx: number, cy: number, a0: number, a1: number) => {
+    for (let i = 0; i <= 5; i++) { const a = a0 + (a1 - a0) * (i / 5); pts.push(new THREE.Vector2(cx + Math.cos(a) * r, cy + Math.sin(a) * r)); }
+  };
+  arc(rBot - r, -h / 2 + r, -Math.PI / 2, 0);
+  arc(rTop - r, h / 2 - r, 0, Math.PI / 2);
+  pts.push(new THREE.Vector2(0, h / 2));
+  const g = new THREE.LatheGeometry(pts, radial);
+  const pos = g.attributes.position!, uv = g.attributes.uv!;
+  for (let i = 0; i < uv.count; i++) uv.setY(i, (pos.getY(i) + h / 2) / h);
+  return g;
+}
+if (polished) {
+  Object.assign(geo, {
+    shorts: rounded(0.2, 0.23, 0.2, 24, 0.045),
+    torso: rounded(0.19, 0.24, 0.42, 24, 0.07),
+    leg: rounded(0.075, 0.07, 0.36, 14, 0.03).translate(0, -0.18, 0),
+    sock: rounded(0.078, 0.076, 0.09, 16, 0.02),
+    sleeve: rounded(0.078, 0.07, 0.13, 16, 0.03).translate(0, 0.065, 0),
+    forearm: rounded(0.055, 0.05, 0.3, 14, 0.025).translate(0, 0.17, 0),
+    freeSleeve: rounded(0.078, 0.07, 0.13, 16, 0.03).translate(0, -0.065, 0),
+    freeForearm: rounded(0.055, 0.05, 0.3, 14, 0.025).translate(0, -0.17, 0),
+    wrist: rounded(0.066, 0.066, 0.06, 16, 0.02),
+  });
+}
+/**
+ * Outline for the polished look: the back faces of each part, pushed out along its normals.
+ * A soft plum rather than ink, and thin, so the edges read without looking hard.
+ */
 const outlines = new Map<number, THREE.MeshBasicMaterial>();
+const OUTLINE_SCALE = 0.6;
 function outlineMat(w: number) {
   let mat = outlines.get(w);
   if (!mat) {
-    mat = new THREE.MeshBasicMaterial({ color: 0x3b2f4a, side: THREE.BackSide });
+    mat = new THREE.MeshBasicMaterial({ color: 0x75648a, side: THREE.BackSide });
     mat.onBeforeCompile = (sh) => {
-      sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\ntransformed += normal * ${w.toFixed(4)};`);
+      sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\ntransformed += normal * ${(w * OUTLINE_SCALE).toFixed(4)};`);
     };
     mat.customProgramCacheKey = () => `outline${w}`;
     outlines.set(w, mat);

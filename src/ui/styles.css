@@ -123,9 +123,17 @@ body.lefty #power { right: auto; left: max(16px, env(safe-area-inset-left)); }
 #menu h1 { font: 400 54px/1 var(--display); letter-spacing: -.5px; color: var(--ink); }
 #menu .best { position: absolute; top: max(22px, env(safe-area-inset-top)); left: max(26px, env(safe-area-inset-left)); margin: 0; font-size: 13px; color: var(--mute); pointer-events: none; }
 #menu .best b { color: var(--ink); }
-#menu .flick { position: absolute; left: 0; right: 0; top: calc(max(22px, env(safe-area-inset-top)) + 28px); margin: 0; text-align: center; font-size: 13px; font-weight: 600;
-  color: var(--peach-ink); opacity: .9; pointer-events: none; transition: opacity .6s; }
-#menu.flicked .flick { opacity: 0; }
+/* Settings: a round button top right on the homepage opens them on a page of their own. */
+#settings { position: fixed; inset: 0; pointer-events: auto; touch-action: none; }
+#settings[hidden] { display: none; }
+.icon-btn { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; padding: 0; border: 0; background: none; color: var(--ink); }
+.icon-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.icon-btn:active { background: #3b2f4a14; }
+#setBtn { position: absolute; top: max(16px, calc(env(safe-area-inset-top) + 8px)); right: max(12px, env(safe-area-inset-right));
+  background: #fffaf5b3; border: 1px solid #3b2f4a14; box-shadow: 0 6px 18px #3b2f4a1f;
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.topbar { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; margin: -8px -8px 0; }
+.topbar h2 { margin: 0; text-align: center; font-size: 22px; }
 .tile { position: absolute; left: 16px; right: 16px; bottom: calc(max(16px, env(safe-area-inset-bottom)) + 6px); max-width: 440px; margin: 0 auto;
   padding: 18px; border-radius: 28px; display: flex; flex-direction: column; gap: 10px;
   background: #fffaf5e6; color: var(--ink); border: 1px solid #3b2f4a14;
@@ -150,7 +158,7 @@ body.lefty #power { right: auto; left: max(16px, env(safe-area-inset-left)); }
 @media (orientation: landscape) {
   .tile { left: auto; right: max(22px, env(safe-area-inset-right)); top: max(18px, env(safe-area-inset-top)); bottom: max(18px, env(safe-area-inset-bottom));
     width: 360px; margin: 0; justify-content: center; }
-  #menu .flick { right: auto; left: max(26px, env(safe-area-inset-left)); top: auto; bottom: max(22px, env(safe-area-inset-bottom)); }
+  .home-tile { top: auto; }
 }
 @media (orientation: landscape) and (max-height: 460px) {
   .tile { padding: 12px 14px; gap: 7px; width: 330px; }
@@ -180,3 +188,10 @@ body.lefty #power { right: auto; left: max(16px, env(safe-area-inset-left)); }
 @keyframes sp-tilt { to { transform: rotate(35deg); } }
 @keyframes sp-rise { to { opacity: 1; transform: none; } }
 #splash.reduce * { animation-duration: .01s !important; animation-delay: 0s !important; }
+#settings .tile { max-height: calc(100dvh - 32px); overflow-y: auto; touch-action: pan-y; }
+@media (orientation: landscape) and (max-height: 460px) {
+  #settings .tile { gap: 5px; justify-content: flex-start; }
+  #settings .tile-head b { font-size: 17px; }
+  .topbar h2 { font-size: 19px; }
+  #settings .seg button { min-height: 30px; }
+}

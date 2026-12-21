@@ -4,7 +4,6 @@ import { SHOTS, type Swipe } from './sim/shots';
 import { Scene } from './render/scene';
 import { Input } from './ui/input';
 import { buzz, sfx, unlockAudio } from './ui/audio';
-import { CORK, FOLDS, SKIRT, SORBET } from './ui/logo';
 import { playSplash } from './ui/splash';
 import { STYLE, STYLE_KEY } from './render/style';
 
@@ -96,7 +95,7 @@ syncSeg();
 
 const show = (id: string, on: boolean) => { $(id).hidden = !on; };
 function panels(which: string | null) {
-  for (const id of ['menu', 'how', 'paused', 'result']) show(id, id === which);
+  for (const id of ['menu', 'settings', 'how', 'paused', 'result']) show(id, id === which);
   if (which === 'how' && state === 'menu') show('menu', true);
   show('hud', state === 'play' || state === 'paused');
 }
@@ -111,6 +110,8 @@ function startMatch() {
 $('play').onclick = startMatch;
 $('again').onclick = startMatch;
 $('howBtn').onclick = () => panels('how');
+$('setBtn').onclick = () => panels('settings');
+$('setBack').onclick = () => panels('menu');
 let helpInPlay = false;
 $('helpBtn').onclick = () => { if (state === 'play') { state = 'paused'; helpInPlay = true; panels('how'); } };
 $('howBack').onclick = () => {
@@ -280,12 +281,10 @@ function results(won: boolean) {
 }
 
 // ------------------------------------------------------------------ overlay
-let overlayDt = 0;
 function drawOverlay(w: number, h: number) {
   const dpr = Math.min(devicePixelRatio, 2);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
-  if (state === 'menu' && $('how').hidden) drawToy(w, h, overlayDt);
   if (state !== 'play') return;
   const g = game;
   // Timing ring around the incoming shuttle: closes on the ideal moment.
@@ -354,94 +353,23 @@ function drawSwipe() {
   ctx.beginPath(); ctx.arc(ex, ey, 6, 0, Math.PI * 2); ctx.fill();
 }
 
-// ------------------------------------------------------------------ homepage: flick the shuttle, tilt the tile
+// ------------------------------------------------------------------ homepage: best rally, tilting tiles
 let best = 0;
 try { best = Number(localStorage.getItem('shuttl.best')) || 0; } catch { /* no storage */ }
 function showBest() { const el = $('best'); el.hidden = !best; el.innerHTML = best ? `Best rally <b>${best}</b>` : ''; }
 showBest();
-const skirt = new Path2D(SKIRT);
-const toy = { x: 0, y: 0, fx: 0, fy: 0, tx: 0, ty: 0, t: 1, dur: 0.6, arc: 0, rot: 0, placed: false,
-  trail: [] as { x: number; y: number }[], bursts: [] as { x: number; y: number; t: number }[] };
-$('menu').addEventListener('pointerdown', (e) => {
-  if ((e.target as HTMLElement).closest('.tile') || !$('how').hidden) return;
-  unlockAudio();
-  const p = toyPos();
-  toy.fx = p.x; toy.fy = p.y; toy.tx = e.clientX; toy.ty = e.clientY; toy.t = 0;
-  const d = Math.hypot(toy.tx - toy.fx, toy.ty - toy.fy);
-  toy.dur = 0.35 + Math.min(0.45, d / 1400);
-  toy.arc = Math.min(220, 40 + d * 0.45);
-  sfx.hit(d > 500 ? 'smash' : d > 220 ? 'drive' : 'soft', false);
-  buzz(8);
-  $('menu').classList.add('flicked');
-});
-function toyPos() {
-  if (toy.t >= 1) return { x: toy.x, y: toy.y };
-  const k = toy.t, e = 1 - (1 - k) * (1 - k);
-  return { x: toy.fx + (toy.tx - toy.fx) * e, y: toy.fy + (toy.ty - toy.fy) * e - toy.arc * Math.sin(Math.PI * e) };
-}
-function drawToy(w: number, h: number, dt: number) {
-  if (!toy.placed || w !== lastW) { toy.x = w * (w > h ? 0.4 : 0.72); toy.y = h * (w > h ? 0.38 : 0.3); toy.placed = true; lastW = w; }
-  const before = toyPos();
-  if (toy.t < 1) {
-    toy.t = Math.min(1, toy.t + dt / toy.dur);
-    if (toy.t >= 1) { toy.x = toy.tx; toy.y = toy.ty; toy.bursts.push({ x: toy.x, y: toy.y, t: 0 }); sfx.land(); }
-  }
-  const p = toyPos();
-  const vx = p.x - before.x, vy = p.y - before.y;
-  const target = toy.t < 1 && Math.hypot(vx, vy) > 0.5 ? Math.atan2(-vx, vy) : 0.6 + Math.sin(performance.now() / 700) * 0.08;
-  let dr = target - toy.rot;
-  while (dr > Math.PI) dr -= Math.PI * 2;
-  while (dr < -Math.PI) dr += Math.PI * 2;
-  toy.rot += dr * Math.min(1, dt * 14);
-  const bob = toy.t >= 1 ? Math.sin(performance.now() / 600) * 5 : 0;
-  toy.trail.push({ x: p.x, y: p.y + bob });
-  if (toy.trail.length > 18) toy.trail.shift();
-  for (let i = 1; i < toy.trail.length; i++) {
-    const a = toy.trail[i - 1]!, b = toy.trail[i]!;
-    ctx.strokeStyle = `rgba(232,115,95,${(i / toy.trail.length) * 0.5})`;
-    ctx.lineWidth = 2 + (i / toy.trail.length) * 6; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-  }
-  for (const b of toy.bursts) {
-    b.t += dt;
-    const k = b.t / 0.6;
-    ctx.strokeStyle = `rgba(232,115,95,${1 - k})`; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(b.x, b.y, 10 + k * 46, 0, Math.PI * 2); ctx.stroke();
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2, r = 14 + k * 60;
-      ctx.fillStyle = i % 2 ? `rgba(184,164,240,${1 - k})` : `rgba(111,207,165,${1 - k})`;
-      ctx.beginPath(); ctx.arc(b.x + Math.cos(a) * r, b.y + Math.sin(a) * r, 3 * (1 - k) + 1, 0, Math.PI * 2); ctx.fill();
-    }
-  }
-  toy.bursts = toy.bursts.filter((b) => b.t < 0.6);
-  const s = Math.min(w, h) / 900;
-  ctx.save();
-  ctx.translate(p.x, p.y + bob); ctx.rotate(toy.rot); ctx.scale(s, s);
-  ctx.shadowColor = 'rgba(232,115,95,.45)'; ctx.shadowBlur = 22;
-  ctx.fillStyle = SORBET.peach;
-  ctx.fill(skirt);
-  ctx.shadowBlur = 0;
-  ctx.strokeStyle = '#fffaf5'; ctx.lineWidth = 2; ctx.lineCap = 'round';
-  ctx.beginPath();
-  for (const [x, y] of FOLDS) { ctx.moveTo(0, 12); ctx.lineTo(x, y); }
-  ctx.moveTo(-12, 12.5); ctx.lineTo(12, 12.5);
-  ctx.stroke();
-  ctx.fillStyle = SORBET.lavInk;
-  ctx.beginPath(); ctx.arc(CORK.cx, CORK.cy, CORK.r, 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
-}
-let lastW = 0;
-// The tile leans a little towards the pointer, or with the phone's tilt.
-const tile = $('tile');
+// The tiles lean a little towards the pointer, or with the phone's tilt.
+const tiles = document.querySelectorAll<HTMLElement>('.tile');
+const lean = (k: string, v: string) => tiles.forEach((t) => t.style.setProperty(k, v));
 window.addEventListener('pointermove', (e) => {
   if (state !== 'menu') return;
-  tile.style.setProperty('--ry', `${((e.clientX / innerWidth) - 0.5) * 8}deg`);
-  tile.style.setProperty('--rx', `${(0.5 - e.clientY / innerHeight) * 6}deg`);
+  lean('--ry', `${((e.clientX / innerWidth) - 0.5) * 8}deg`);
+  lean('--rx', `${(0.5 - e.clientY / innerHeight) * 6}deg`);
 });
 window.addEventListener('deviceorientation', (e) => {
   if (state !== 'menu' || e.gamma === null || e.beta === null) return;
-  tile.style.setProperty('--ry', `${Math.max(-6, Math.min(6, e.gamma / 6))}deg`);
-  tile.style.setProperty('--rx', `${Math.max(-5, Math.min(5, (45 - e.beta) / 9))}deg`);
+  lean('--ry', `${Math.max(-6, Math.min(6, e.gamma / 6))}deg`);
+  lean('--rx', `${Math.max(-5, Math.min(5, (45 - e.beta) / 9))}deg`);
 });
 
 // ------------------------------------------------------------------ loop
@@ -466,8 +394,7 @@ function frame(now: number) {
   const preview = state === 'play' && draft ? game.previewTarget(draft) : null;
   livePower();
   scene.render(game, preview, dt, { attract: state === 'menu', markers: state === 'play' });
-  overlayDt = dt;
-  tile.style.setProperty('--fy', `${Math.sin(now / 900) * 4}px`);
+  lean('--fy', `${Math.sin(now / 900) * 4}px`);
   drawOverlay(W, H);
   requestAnimationFrame(frame);
 }
