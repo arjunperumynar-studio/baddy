@@ -18,6 +18,7 @@
     <meta name="claude:search" content="Shuttl is an arcade badminton game for the phone, played in portrait or landscape against a computer opponent on a 3D pastel tournament court. The left thumb runs with an invisible joystick and the right thumb swipes to play clears, drops, smashes, drives and net shots, timed to a shrinking ring. Singles, or doubles with a computer partner against two computer players. Rally point scoring to 11, 15 or 21 with three difficulty levels. A badminton sports game." />
   </head>
   <body>
+    <div id="splash" aria-hidden="true"></div>
     <canvas id="gl"></canvas>
     <canvas id="fx"></canvas>
     <div id="touch"></div>
@@ -48,6 +49,7 @@
         <div class="row"><label>Game to</label><div class="seg" data-key="points"><button data-v="11">11</button><button data-v="15">15</button><button data-v="21">21</button></div></div>
         <div class="row"><label>Opponent</label><div class="seg" data-key="difficulty"><button data-v="casual">Casual</button><button data-v="standard">Standard</button><button data-v="pro">Pro</button></div></div>
         <div class="row"><label>Hand</label><div class="seg" data-key="lefty"><button data-v="false">Right</button><button data-v="true">Left</button></div></div>
+        <div class="row"><label>Lighting</label><div class="seg" data-key="lights"><button data-v="soft">Soft</button><button data-v="normal">Normal</button><button data-v="bright">Bright</button></div></div>
         <button id="play" class="start"><svg width="18" height="20" viewBox="0 0 18 20" aria-hidden="true"><path d="M2 2 L16 10 L2 18 Z"/></svg>Start game</button>
         <div class="tile-foot"><button id="howBtn">How to play</button><span id="ver"></span></div>
       </div>

@@ -213,18 +213,18 @@ export class Arena {
 
   private lights() {
     const g = this.group;
-    g.add(new THREE.HemisphereLight(0xfff4ee, 0xd8c2d6, 1.35));
+    g.add(new THREE.HemisphereLight(0xfff4ee, 0xd8c2d6, 1.15));
     const key = new THREE.DirectionalLight(0xfff2e0, 1.1);
     key.position.set(-6, 14, 8);
     g.add(key);
     // Show court spotlights and their beams.
     for (const z of [-4, 4]) {
-      const s = new THREE.SpotLight(0xffffff, 120, 30, 0.55, 0.6, 1.4);
+      const s = new THREE.SpotLight(0xfff4ea, 70, 30, 0.6, 0.8, 1.4);
       s.position.set(0, 11, z);
       s.target.position.set(0, 0, z * 0.6);
       g.add(s, s.target);
     }
-    const beamMat = new THREE.MeshBasicMaterial({ color: 0xfff2e0, transparent: true, opacity: 0.03, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    const beamMat = new THREE.MeshBasicMaterial({ color: 0xfff2e0, transparent: true, opacity: 0.015, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
     const panelMat = new THREE.MeshBasicMaterial({ color: 0xfff6e6 });
     for (const cx of [0, ...SIDE_X]) {
       for (const z of [-4.5, 0, 4.5]) {

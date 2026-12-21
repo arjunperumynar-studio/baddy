@@ -3,7 +3,8 @@
  * tilted 35 degrees as if in flight. Drawn in a 100-unit box centred on the origin, pointing up
  * before the tilt. Sorbet palette: cream pleats, peach ground, lavender cork.
  */
-const PLEATS = 7, HALF = 42, R = 50, NOTCH = 9, PIVOT = 12;
+const PLEATS = 7, HALF = 42, R = 50, NOTCH = 9;
+export const PIVOT = 12;
 const pol = (deg: number, r: number): [number, number] => {
   const t = (deg * Math.PI) / 180;
   return [Math.sin(t) * r, PIVOT - Math.cos(t) * r];

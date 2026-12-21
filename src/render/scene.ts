@@ -31,6 +31,7 @@ export class Scene {
     new Figure({ shirt: LAV, shorts: INK, skin: 0xf0c8a0, hair: 0x8a5a2b, shoes: 0xffffff, trim: 0xfffaf5 }, CORAL),
   ];
   private shuttle = new THREE.Group();
+  private tmp = new THREE.Vector3();
   private shadow: THREE.Mesh;
   private drop: THREE.Line;
   private trail: THREE.Mesh;
@@ -46,7 +47,7 @@ export class Scene {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 0.85;
     this.scene.background = new THREE.Color(0xfbe6dc);
     this.scene.fog = new THREE.Fog(0xfbe6dc, 34, 80);
     this.scene.add(this.arena.group, makeNet(0, 0));
@@ -85,6 +86,11 @@ export class Scene {
     this.camera.updateProjectionMatrix();
   }
 
+  /** Court lighting: soft, normal or bright (tone-mapping exposure). */
+  setLighting(level: 'soft' | 'normal' | 'bright') {
+    this.renderer.toneMappingExposure = level === 'soft' ? 0.85 : level === 'normal' ? 1.0 : 1.15;
+  }
+
   toScreen(p: V3, w: number, h: number) {
     const v = new THREE.Vector3(p.x, p.y, p.z).project(this.camera);
     return { x: (v.x * 0.5 + 0.5) * w, y: (-v.y * 0.5 + 0.5) * h };
@@ -120,11 +126,15 @@ export class Scene {
       const pl = g.players[slot]!, mates = g.teammates(pl.team);
       return this.figs[(pl.team === 'p' ? 0 : 2) + mates.indexOf(pl)]!;
     };
+    // A high shuttle coming in: the receiver's free hand points at it.
+    const tracking = (side: 'p' | 'a', b: { x: number; z: number }) => sh.live && sh.lastHitter !== side && sh.p.y > 1.7
+      && Math.hypot(sh.p.x - b.x, sh.p.z - b.z) < 4.5 && Math.sign(sh.p.z || 1) === (side === 'p' ? 1 : -1) ? this.tmp.set(sh.p.x, sh.p.y, sh.p.z) : null;
     for (const f of this.figs) f.root.visible = false;
     for (const pl of g.players) {
       const f = figFor(pl.slot);
       f.root.visible = true;
       f.holding = sh.held && g.serverSlot === pl.slot;
+      f.track = tracking(pl.team, pl.body);
       f.pose(pl.body, t, pl.team === 'p' ? 1 : -1, dt);
     }
 

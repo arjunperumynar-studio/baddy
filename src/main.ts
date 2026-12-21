@@ -5,6 +5,9 @@ import { Scene } from './render/scene';
 import { Input } from './ui/input';
 import { buzz, sfx, unlockAudio } from './ui/audio';
 import { CORK, FOLDS, SKIRT, SORBET } from './ui/logo';
+import { playSplash } from './ui/splash';
+
+playSplash();
 
 registerServiceWorker();
 
@@ -56,10 +59,17 @@ const input = new Input($('touch'), {
 input.lefty = settings.lefty;
 
 // ------------------------------------------------------------------ menus
+type Lighting = 'soft' | 'normal' | 'bright';
+let lighting: Lighting = (() => {
+  const v = localStorage.getItem('shuttl.lights');
+  return v === 'normal' || v === 'bright' ? v : 'soft';
+})();
+scene.setLighting(lighting);
 function syncSeg() {
   for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
-    const k = seg.dataset.key as keyof Settings;
-    for (const b of seg.querySelectorAll<HTMLButtonElement>('button')) b.classList.toggle('on', String(settings[k]) === b.dataset.v);
+    const k = seg.dataset.key as keyof Settings | 'lights';
+    const cur = k === 'lights' ? lighting : String(settings[k]);
+    for (const b of seg.querySelectorAll<HTMLButtonElement>('button')) b.classList.toggle('on', cur === b.dataset.v);
   }
   document.body.className = settings.lefty ? 'lefty' : '';
   document.querySelectorAll('.side-move').forEach((e) => (e.textContent = settings.lefty ? 'right' : 'left'));
@@ -74,6 +84,7 @@ for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
     if (k === 'difficulty') settings.difficulty = v as Settings['difficulty'];
     if (k === 'lefty') settings.lefty = v === 'true';
     if (k === 'format') { settings.format = v === 'doubles' ? 'doubles' : 'singles'; if (state === 'menu') game = attract(); }
+    if (k === 'lights') { lighting = v as Lighting; localStorage.setItem('shuttl.lights', v); scene.setLighting(lighting); }
     input.lefty = settings.lefty;
     save(); syncSeg();
   });
