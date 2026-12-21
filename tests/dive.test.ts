@@ -68,7 +68,7 @@ describe('automatic dive', () => {
       if (i < 0) continue;
       n++;
       const next = ev.slice(i + 1).find((e) => e.type === 'land' || (e.type === 'hit' && e.who === 'a'));
-      if (next && (next.type === 'hit' || next.inside)) inside++;
+      if (next && (next.type === 'hit' || (next.type === 'land' && next.inside))) inside++;
       const pt = ev.slice(i + 1).find((e) => e.type === 'point');
       if (pt && pt.type === 'point' && pt.reason === 'Net' && pt.winner === 'a') net++;
     }
