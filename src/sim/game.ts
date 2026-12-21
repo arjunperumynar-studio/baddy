@@ -62,17 +62,21 @@ export const REACH = 1.4;
 /** The early side of the hit window is this much longer than the late side. */
 export const EARLY = 1.5;
 /** How far a dive can take the player to a low shuttle, metres. */
-export const DIVE_REACH = 3.3;
+export const DIVE_REACH = 3.6;
 const DIVE_SPEED = 7.5;
 const DIVE_COST = 20;
 /** The feet stop this far short of the shuttle: the body lies out along the floor and the racket reaches it. */
 const DIVE_LAY = 2.45;
 /** A dive only goes for a shuttle in front: its forward share of the distance must be at least this. */
-const DIVE_FRONT = 0.45;
+const DIVE_FRONT = 0.3;
 /** A swipe this recent still counts as reaching for the shuttle when the dive launches, seconds. */
-const DIVE_SWIPE_MEMORY = 0.6;
+const DIVE_SWIPE_MEMORY = 0.9;
 /** Only a low shuttle is worth diving for, metres. */
-const DIVE_MAX_H = 1.0;
+const DIVE_MAX_H = 1.25;
+/** Anticipation crouch before a dive from standing; from a run the player just launches. */
+const DIVE_CROUCH = 0.1, DIVE_CROUCH_RUNNING = 0.03;
+/** Time on the floor after a dive, seconds. */
+const DIVE_DOWN = 0.6;
 
 /** Which stroke the racket makes, from where the shuttle is met relative to the body. */
 export type SwingKind = 'overhead' | 'forehand' | 'backhand' | 'under' | 'underBack' | 'dive';
@@ -140,6 +144,8 @@ export interface Player {
   diving: Ideal | null;
   /** The swipe that asked for a dive, kept until the dive launches. */
   reachSwipe: { sw: Swipe; t: number } | null;
+  /** How long this dive crouches before the push-off. */
+  diveCrouch: number;
   swingLock: number;
   plan: Plan | null;
   reactAt: number;
@@ -238,7 +244,7 @@ export class Game {
           profile, stats: effectiveStats(profile),
           slot, team, ctrl: ctrls[slot] ?? (slot === 0 ? 'human' : 'ai'), body: mkBody(0, sideSign(team) * BASE_Z),
           court: i === 0 ? 'R' : 'L', role: i === 0 ? 'right' : 'left', stamina: 100, move: { x: 0, z: 0 }, dashing: false,
-          ideal: null, diveSpot: null, diving: null, reachSwipe: null, swingLock: 0, plan: null, reactAt: 0,
+          ideal: null, diveSpot: null, diving: null, reachSwipe: null, diveCrouch: DIVE_CROUCH, swingLock: 0, plan: null, reactAt: 0,
         });
       }
     }
@@ -382,17 +388,31 @@ export class Game {
    */
   private autoDive(pl: Player) {
     const spot = pl.diveSpot, P = pl.body, s = sideSign(pl.team);
-    if (!spot || !this.canDiveSlot(pl.slot) || !this.isHuman(pl) || pl.ideal) return;
     if (pl.reachSwipe && this.t - pl.reachSwipe.t > DIVE_SWIPE_MEMORY) pl.reachSwipe = null;
+    // Swiped at it while it was out of reach, then ran into reach: play that swipe as a normal stroke
+    // as soon as its timing window opens.
+    if (pl.reachSwipe && pl.ideal && pl.ideal.t - this.t <= this.level.window * EARLY * 0.6) {
+      const sw = pl.reachSwipe.sw;
+      pl.reachSwipe = null;
+      pl.swingLock = 0;
+      this.swing(sw, 0, pl.slot);
+      return;
+    }
+    if (!spot || !this.canDiveSlot(pl.slot) || !this.isHuman(pl) || pl.ideal) return;
     const dx = spot.pos.x - P.x, dz = spot.pos.z - P.z, d = Math.hypot(dx, dz);
     // The stick is from the player's own view; turn it into world directions.
     const mx = pl.move.x * s, mz = pl.move.z * s, m = Math.hypot(mx, mz);
-    const towards = m > 0.3 && (mx * dx + mz * dz) / (m * d) > 0.55;
-    if (!towards && !pl.reachSwipe) return;
-    // Launch as late as still gets there: a little anticipation crouch, then the flight.
-    const lead = 0.12 + Math.max(0, d - DIVE_LAY) / DIVE_SPEED;
+    const towards = m > 0.3 && (mx * dx + mz * dz) / (m * d) > 0.35;
+    // Already running at it counts as reaching too.
+    const vel = Math.hypot(P.vx, P.vz);
+    const running = vel > 2 && (P.vx * dx + P.vz * dz) / (vel * d) > 0.5;
+    if (!towards && !running && !pl.reachSwipe) return;
+    // Launch as late as still gets there: a little anticipation crouch (none from a run), then the flight.
+    const crouch = running ? DIVE_CROUCH_RUNNING : DIVE_CROUCH;
+    const lead = crouch + 0.02 + Math.max(0, d - DIVE_LAY) / DIVE_SPEED;
     if (spot.t - this.t > lead) return;
     pl.diving = spot;
+    pl.diveCrouch = crouch;
     pl.stamina -= DIVE_COST / pl.stats.stamina;
     P.diveT = this.t;
     P.kind = 'dive';
@@ -408,17 +428,20 @@ export class Game {
   private diveReturn(pl: Player, stretch: number) {
     const sh = this.sh, sw = pl.reachSwipe?.sw ?? null;
     pl.reachSwipe = null;
-    const low = clamp((0.6 - sh.p.y) / 0.5, 0, 1);
-    const weak = clamp(0.35 + 0.4 * stretch + 0.25 * low, 0, 1);
-    const aim = sw ? clamp(sw.aim, -1, 1) * 1.6 * sideSign(pl.team) : this.openX(pl.team, 1.3);
-    const d = SHOTS.dive.depth;
-    const power = sw ? Math.min(1, sw.power) : 0.35;
-    const depth = d[0] + (d[1] - d[0]) * power * (1 - 0.5 * weak);
-    // Less power behind it: sometimes not enough to clear the tape.
-    const netChance = 0.12 + 0.3 * weak;
+    const low = clamp((0.5 - sh.p.y) / 0.45, 0, 1);
+    const weak = clamp(0.2 + 0.45 * stretch + 0.3 * low, 0, 1);
+    const aim = sw ? clamp(sw.aim, -1, 1) * 1.5 * sideSign(pl.team) : this.openX(pl.team, 1.2);
+    // A short swipe tries a soft net reply; otherwise (a long swipe, or just reaching with the stick)
+    // it is a high, safe lift towards the back that buys time to get up. Weaker the worse the stretch.
+    const tight = !!sw && !sw.long && sw.dir === 'up';
+    const power = sw ? Math.min(1, sw.power) : 0.5;
+    const [lo, hi] = tight ? [0.7, 1.6] : [4.6, 6.2];
+    const depth = lo + (hi - lo) * power * (1 - 0.45 * weak);
+    // Less power behind it: now and then not enough to clear the tape.
+    const netChance = 0.03 + 0.12 * weak;
     const scale = this.rand() < netChance ? 0.62 + this.rand() * 0.12 : 1;
-    this.hit(pl.slot, 'dive', aim, depth, 0.25 + 0.35 * weak, false, 0, scale);
-    this.emit({ type: 'swing', slot: pl.slot, read: { shot: 'dive', power: power * (1 - 0.5 * weak), dt: 0, timing: scale < 1 ? 'mishit' : 'good' } });
+    this.hit(pl.slot, 'dive', aim, depth, 0.15 + 0.3 * weak, false, 0, scale, tight ? 30 : undefined);
+    this.emit({ type: 'swing', slot: pl.slot, read: { shot: 'dive', power: power * (1 - 0.45 * weak), dt: 0, timing: scale < 1 ? 'mishit' : 'good' } });
   }
 
   /** A world point in a body's own frame: x to its right, y up, z forward (towards the net). */
@@ -471,7 +494,7 @@ export class Game {
         if (sh.live && sh.lastHitter !== pl.team && this.mode === 'rally') {
           this.diveReturn(pl, clamp((reach - DIVE_LAY) / (DIVE_REACH - DIVE_LAY), 0, 1));
         }
-        pl.body.downUntil = this.t + 0.9;
+        pl.body.downUntil = this.t + DIVE_DOWN;
       }
     }
     for (const pl of this.players) if (!this.isHuman(pl)) this.brain(pl);
@@ -552,7 +575,7 @@ export class Game {
   }
 
   /** Plays the shot; returns true if it was a mishit off the frame. `aimX` is a world x; `dt` is the signed timing error. */
-  private hit(slot: number, key: ShotKey, aimX: number, depth: number, q: number, perfect: boolean, dt = 0, scale = 1): boolean {
+  private hit(slot: number, key: ShotKey, aimX: number, depth: number, q: number, perfect: boolean, dt = 0, scale = 1, angle?: number): boolean {
     const pl = this.players[slot]!, who = pl.team;
     const sh = this.sh, s = sideSign(who), body = pl.body;
     const shot = SHOTS[key];
@@ -582,7 +605,7 @@ export class Game {
     }
     const from = copy(sh.p);
     if (sh.held) { from.y = 1.0; }
-    let v = solveLaunch(from, { x: tx, z: -s * tz }, shot.angle + (mishit ? 10 * (this.rand() - 0.3) : 0));
+    let v = solveLaunch(from, { x: tx, z: -s * tz }, (angle ?? shot.angle) + (mishit ? 10 * (this.rand() - 0.3) : 0));
     if (mishit) v = { x: v.x * 0.9, y: v.y, z: v.z * 0.9 };
     if (scale !== 1) v = { x: v.x * scale, y: v.y * scale, z: v.z * scale };
     const boost = (rush ? 1.2 : perfect ? 1.06 : 1) * pl.stats.power;
@@ -713,9 +736,9 @@ export class Game {
     let dive: Ideal | null = null;
     for (let i = 0; i < pts.length; i++) {
       const q = pts[i]!;
-      if (q.z * s < 0.2 || q.y < 0.08 || q.y > DIVE_MAX_H) continue;
+      if (q.z * s < 0.2 || q.y < 0.05 || q.y > DIVE_MAX_H) continue;
       const d = hdist(q, P), ti = (i + 1) * DT;
-      if (d <= this.level.reach || d > Math.max(DIVE_REACH, this.level.reach + 1) || Math.max(0, d - DIVE_LAY) / DIVE_SPEED + 0.1 > ti) continue;
+      if (d <= this.level.reach || d > Math.max(DIVE_REACH, this.level.reach + 1) || Math.max(0, d - DIVE_LAY) / (DIVE_SPEED * 1.2) + DIVE_CROUCH_RUNNING > ti) continue;
       // Only in front: a dive goes forwards (or forwards and across), never backwards.
       if (((P.z - q.z) * s) / d < DIVE_FRONT) continue;
       if (!dive || q.y > dive.pos.y) dive = { t: this.t + ti, pos: q, locked: false };
@@ -756,7 +779,7 @@ export class Game {
           // Launch at the shuttle, stopping an arm and racket short of it.
           const dx = dv.pos.x - P.x, dz = dv.pos.z - P.z, d = Math.hypot(dx, dz);
           // A short crouch first, then the push off.
-          const crouch = this.t - P.diveT < 0.1;
+          const crouch = this.t - P.diveT < pl.diveCrouch;
           const v = !crouch && d > DIVE_LAY ? Math.min(DIVE_SPEED * 1.2, (d - DIVE_LAY) / Math.max(0.05, dv.t - this.t) + 1) : 0;
           tx = d > 0 ? (dx / d) * v : 0; tz = d > 0 ? (dz / d) * v : 0;
           P.vx = tx; P.vz = tz;

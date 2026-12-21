@@ -165,7 +165,7 @@ function tip(g: Game) {
   } else if (g.mode === 'serve') {
     key = 'zoom'; text = 'Pinch to zoom while the serve is set up. The view locks once the rally starts.';
   } else if (g.canDive) {
-    key = 'dive'; text = 'Out of reach? Keep running at it or swipe, and you\'ll dive for it. Dives come back soft and can find the net.';
+    key = 'dive'; text = 'Out of reach? Keep running at it or swipe, and you\'ll dive for it. A long swipe lifts it deep, a short one drops it at the net.';
   } else if (g.rally <= 2 && g.mode === 'rally' && g.sh.lastHitter === 'a') {
     key = 'ring'; text = `Swipe on the ${side} as the ring closes. Gold is Perfect; a touch early is safer than late.`;
   }

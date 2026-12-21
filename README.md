@@ -35,7 +35,7 @@ Same setup as Crates and Tilecraft (Vite, `base: './'`, the build-time service w
 
 A match holds 2 or 4 player slots in `game.players`, team `p` (near side) first. Each slot has its own body,
 stamina, timing state and a controller: `human` (this device's input), `ai`, or `remote`, which is driven
-from outside through the same calls as a human (`swing(sw, age, slot)`, `dive(slot)`, `dash(slot)` and the
+from outside through the same calls as a human (`swing(sw, age, slot)`, `dash(slot)` and the
 slot's `move`). `settings.controllers` sets them, so a second local player or a networked one only needs an
 input source; the rules don't change. `game.you` is the slot this device plays, and `game.P`, `stamina`,
 `ideal`, `move` and `canDive` read that slot.
@@ -57,7 +57,7 @@ When the shuttle is coming to you, the game predicts its path and picks the idea
 point you can reach from where you stand. A ring closes on the shuttle as that moment nears. The swing is
 timed from when your finger starts to travel; inside the window you hit, in the gold centre it is a Perfect
 (more pace, no spread, Rush meter). You can be on any side of the shuttle (reach 1.4 m); the stroke is
-picked from where it is met. A low shuttle in front that is out of reach is dived for automatically (up to 3.3 m) when you keep running at it or swipe at it; the dive return is soft and short, weaker the further the stretch, and some catch the net. Towards the edges of the window the shot wobbles (early goes long and pulled,
+picked from where it is met. A low shuttle in front that is out of reach is dived for automatically (up to 3.6 m) when you keep running at it or swipe at it. The return is a high lift towards the back (stick only or a long swipe) or a flat net reply (short swipe), weaker the further the stretch; 3 to 15% catch the net. A swipe made while still out of reach is kept, and plays as a normal stroke if you then run into reach. Towards the edges of the window the shot wobbles (early goes long and pulled,
 late falls short and pushed), and at the very edge it can come off the frame. The swipe's shape picks the shot, its tilt aims it and its speed sets depth.
 
 | Difficulty | Hit window | Perfect band | Reach | Aim |

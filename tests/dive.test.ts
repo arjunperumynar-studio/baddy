@@ -58,19 +58,36 @@ describe('automatic dive', () => {
     expect(g.P.diveT).toBeLessThan(0);
   });
 
-  it('returns are weaker: over many dives some find the net or fall short', () => {
-    let lost = 0, n = 0;
-    for (let seed = 1; seed <= 40; seed++) {
+  it('dive returns mostly get back over: weaker, but rarely into the net', () => {
+    let net = 0, n = 0, inside = 0;
+    for (let seed = 1; seed <= 60; seed++) {
       const g = shortDrop(seed);
       const t0 = g.t;
       const ev = run(g, 4, () => { g.move.z = g.isDiving || g.t - t0 < 0.45 ? 0 : -1; });
-      if (!ev.some((e) => e.type === 'hit' && e.who === 'p' && e.shot === 'dive')) continue;
+      const i = ev.findIndex((e) => e.type === 'hit' && e.who === 'p' && e.shot === 'dive');
+      if (i < 0) continue;
       n++;
-      const pt = ev.find((e) => e.type === 'point');
-      if (pt && pt.type === 'point' && pt.winner === 'a' && (pt.reason === 'Net' || pt.reason === 'Into the net')) lost++;
+      const next = ev.slice(i + 1).find((e) => e.type === 'land' || (e.type === 'hit' && e.who === 'a'));
+      if (next && (next.type === 'hit' || next.inside)) inside++;
+      const pt = ev.slice(i + 1).find((e) => e.type === 'point');
+      if (pt && pt.type === 'point' && pt.reason === 'Net' && pt.winner === 'a') net++;
     }
-    expect(n).toBeGreaterThan(30);
-    expect(lost).toBeGreaterThan(2);
-    expect(lost).toBeLessThan(n * 0.6);
+    expect(n).toBeGreaterThan(50);
+    expect(net).toBeLessThan(n * 0.15);
+    expect(inside).toBeGreaterThan(n * 0.8);
+  });
+
+  it('a swipe made out of reach still plays a normal stroke if the player runs into reach', () => {
+    let normal = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const g = shortDrop(seed, 3.2);
+      let swiped = false;
+      const ev = run(g, 2, () => {
+        g.move.z = -1;
+        if (!swiped && g.canDive && !g.ideal) { g.swing({ dir: 'up', long: true, aim: 0, power: 0.6 }); swiped = true; }
+      });
+      if (swiped && ev.some((e) => e.type === 'hit' && e.who === 'p' && e.shot !== 'dive')) normal++;
+    }
+    expect(normal).toBeGreaterThan(0);
   });
 });
