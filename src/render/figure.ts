@@ -22,6 +22,7 @@ export interface Look { shirt: number; shorts: number; skin: number; hair: numbe
 const S = 1.22;
 const SHOULDER = { x: 0.27, y: 0.95 };
 const UP = new THREE.Vector3(0, 1, 0);
+const DOWN = new THREE.Vector3(0, -1, 0);
 
 const geo = {
   shoe: new THREE.SphereGeometry(0.1, 12, 8).scale(1, 0.7, 1.45).translate(0, -0.38, -0.04),
@@ -82,6 +83,13 @@ export class Figure {
   /** Set while this player holds the shuttle to serve: the free hand reaches out with it. */
   holding = false;
   private hold = 0;
+  /** World point the free hand points at for balance (a high shuttle coming in), or null. */
+  track: THREE.Vector3 | null = null;
+  private point = 0;
+  private qf = new THREE.Quaternion();
+  private qp = new THREE.Quaternion();
+  private e = new THREE.Euler();
+  private w = new THREE.Vector3();
 
   constructor(look: Look, racketColor = 0xff6b5a) {
     const m = (c: number) => new THREE.MeshLambertMaterial({ color: c });
@@ -172,8 +180,26 @@ export class Figure {
     } else if (!diving) this.arm.quaternion.slerp(REST, Math.min(1, dt * 8));
     this.hold += ((this.holding ? 1 : 0) - this.hold) * Math.min(1, dt * 10);
     const swingFree = Math.sin(this.phase) * stride * 0.8 - (since < 0.4 && kind === 'overhead' ? 2.2 * (1 - ease(since / 0.4)) : 0);
-    this.free.rotation.x = swingFree * (1 - this.hold) + HOLD_X * this.hold;
-    this.free.rotation.z = 0.3 + (HOLD_Z - 0.3) * this.hold;
+    this.e.set(swingFree * (1 - this.hold) + HOLD_X * this.hold, 0, 0.3 + (HOLD_Z - 0.3) * this.hold);
+    this.qf.setFromEuler(this.e);
+    // Balance: the free hand points up at a high shuttle as it comes in, and through an overhead
+    // or smash, the way real players use it to line up the hit.
+    const overhead = kind === 'overhead' && since < 0.45 && !diving;
+    let aim: THREE.Vector3 | null = null;
+    if (overhead) aim = this.w.set(c.x / S + SHOULDER.x, (c.y - hop) / S - SHOULDER.y, -c.z / S);
+    else if (this.track && !diving && this.hold < 0.5) {
+      this.root.updateMatrixWorld(true);
+      this.body.worldToLocal(this.w.copy(this.track));
+      aim = this.w.set(this.w.x + SHOULDER.x, this.w.y - SHOULDER.y, this.w.z);
+    }
+    this.point += ((aim ? 1 : 0) - this.point) * Math.min(1, dt * (overhead ? 14 : 7));
+    if (aim) {
+      // Lead with the arm out in front and across a little, never straight behind the head.
+      aim.z = Math.min(aim.z, -0.25); aim.x = Math.min(aim.x, 0.6);
+      this.qp.setFromUnitVectors(DOWN, aim.normalize());
+    }
+    if (this.point > 0.01) this.qf.slerp(this.qp, this.point);
+    this.free.quaternion.copy(this.qf);
   }
 
   /** Where the free hand is in the world (for the held shuttle). */

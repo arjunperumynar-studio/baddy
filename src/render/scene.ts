@@ -23,6 +23,7 @@ export class Scene {
   private player = new Figure({ shirt: PEACH, shorts: INK, skin: 0xe8b48f, hair: 0x2a1d14, shoes: 0xffffff, trim: 0xfffaf5 }, 0x8f76de);
   private opp = new Figure({ shirt: LAV, shorts: INK, skin: 0xa86f4c, hair: 0x111111, shoes: 0xffffff, trim: 0xfffaf5 }, CORAL);
   private shuttle = new THREE.Group();
+  private tmp = new THREE.Vector3();
   private shadow: THREE.Mesh;
   private drop: THREE.Line;
   private trail: THREE.Mesh;
@@ -38,7 +39,7 @@ export class Scene {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 0.85;
     this.scene.background = new THREE.Color(0xfbe6dc);
     this.scene.fog = new THREE.Fog(0xfbe6dc, 34, 80);
     this.scene.add(this.arena.group, makeNet(0, 0));
@@ -77,6 +78,11 @@ export class Scene {
     this.camera.updateProjectionMatrix();
   }
 
+  /** Court lighting: soft, normal or bright (tone-mapping exposure). */
+  setLighting(level: 'soft' | 'normal' | 'bright') {
+    this.renderer.toneMappingExposure = level === 'soft' ? 0.85 : level === 'normal' ? 1.0 : 1.15;
+  }
+
   toScreen(p: V3, w: number, h: number) {
     const v = new THREE.Vector3(p.x, p.y, p.z).project(this.camera);
     return { x: (v.x * 0.5 + 0.5) * w, y: (-v.y * 0.5 + 0.5) * h };
@@ -109,7 +115,12 @@ export class Scene {
 
     this.player.holding = sh.held && g.server === 'p';
     this.opp.holding = sh.held && g.server === 'a';
+    // A high shuttle coming in: the receiver's free hand points at it.
+    const incoming = (side: 'p' | 'a', b: { x: number; z: number }) => sh.live && sh.lastHitter !== side && sh.p.y > 1.7
+      && Math.hypot(sh.p.x - b.x, sh.p.z - b.z) < 4.5 && Math.sign(sh.p.z || 1) === (side === 'p' ? 1 : -1) ? this.tmp.set(sh.p.x, sh.p.y, sh.p.z) : null;
+    this.player.track = incoming('p', P);
     this.player.pose(P, t, 1, dt);
+    this.opp.track = incoming('a', g.A);
     this.opp.pose(g.A, t, -1, dt);
 
     // Shuttle, pointed cork-first along its flight; a badly struck one tumbles.
