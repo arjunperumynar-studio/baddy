@@ -22,13 +22,34 @@ Same setup as Crates and Tilecraft (Vite, `base: './'`, the build-time service w
 | --- | --- |
 | `src/sim/physics.ts` | Shuttle flight: gravity plus quadratic drag (terminal speed 6.8 m/s) at a fixed 120 Hz, net collision, `solveLaunch` (finds the launch speed that lands a shot on a target and clears the net) |
 | `src/sim/shots.ts` | The shot table (clear, lift, drop, smash, jump smash, net kill, drive, net shot, block, serves), `readSwipe` and `shotFor` (contact height decides which shots are allowed) |
-| `src/sim/game.ts` | `Game`: serving, rally point scoring to 11, 15 or 21 (win by 2, capped), the player's timing window and Perfect band, stamina, Rush meter, hit-stop, and the opponent AI. No rendering, so matches run headless in tests |
+| `src/sim/game.ts` | `Game`: singles or doubles, serving and the doubles service order, rally point scoring to 11, 15 or 21 (win by 2, capped), the timing window and Perfect band, stamina, Rush meter, hit-stop, doubles formations and the AI. No rendering, so matches run headless in tests |
+| `src/sim/profile.ts` | Player profiles: stats (power, speed, stamina) and equipped gear, combined by `effectiveStats` |
 | `src/render/scene.ts` | Renders a match: camera (follows the shuttle a little, pinch or wheel zoom, landscape or portrait framing), shuttle with tumble on mishits, ribbon trail coloured by pace, and depth cues: shadow, drop line, expected-landing ring (lime in, coral out) and the reach ring |
 | `src/render/arena.ts` | The venue: a warehouse tournament hall with a show court, practice courts with players drilling, stands with an instanced crowd that cheers long rallies, ad boards, umpire's chair, trusses and lights |
 | `src/render/figure.ts` | Chibi players: the racket is aimed at the real contact point and turned through an overhead, forehand, backhand, underarm or diving stroke |
 | `src/render/textures.ts` | Court mats, concrete, cladding, windows, boards and feathers, drawn on canvases at start-up |
 | `src/ui/input.ts` | Split-screen touch: floating joystick, double-tap dash, swipe capture. WASD or arrows on a keyboard |
 | `src/main.ts` | Menus, HUD, the timing ring, the power and timing readout, game loop and service worker registration |
+
+## Players, doubles and PvP
+
+A match holds 2 or 4 player slots in `game.players`, team `p` (near side) first. Each slot has its own body,
+stamina, timing state and a controller: `human` (this device's input), `ai`, or `remote`, which is driven
+from outside through the same calls as a human (`swing(sw, age, slot)`, `dive(slot)`, `dash(slot)` and the
+slot's `move`). `settings.controllers` sets them, so a second local player or a networked one only needs an
+input source; the rules don't change. `game.you` is the slot this device plays, and `game.P`, `stamina`,
+`ideal`, `move` and `canDive` read that slot.
+
+Doubles (`settings.format = 'doubles'`): the wide court for rallies; serves go diagonally, past the short
+service line and short of the doubles long service line (0.76 m inside the back line). The server's court
+follows their side's score (right when even); win on your serve and you swap courts and serve again, lose it
+and the serve passes to the player in the matching court. Only the receiver may return the serve. After a
+lift the defending pair goes side by side and the attackers front and back (`Game.home`). For each incoming
+shot one teammate owns it (`ownerOf`): the one nearer its flight, with a little priority for a person.
+
+Each slot has a profile (`settings.profiles`): stats are multipliers around 1 (power scales smash pace,
+speed scales running, stamina scales costs and recovery) plus gear per slot (racket, shoes, shirt, shorts,
+strings, grip) whose mods add on top. The default profile plays exactly like before stats existed.
 
 ## How a hit works
 

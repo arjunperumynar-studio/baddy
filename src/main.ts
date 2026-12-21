@@ -15,12 +15,13 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const KEY = 'baddy.settings.v1';
 
 function loadSettings(): Settings {
-  const d: Settings = { points: 11, difficulty: 'standard', lefty: false };
+  const d: Settings = { points: 11, difficulty: 'standard', lefty: false, format: 'singles' };
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
     if (s.points === 11 || s.points === 15 || s.points === 21) d.points = s.points;
     if (s.difficulty === 'casual' || s.difficulty === 'standard' || s.difficulty === 'pro') d.difficulty = s.difficulty;
     if (typeof s.lefty === 'boolean') d.lefty = s.lefty;
+    if (s.format === 'singles' || s.format === 'doubles') d.format = s.format;
   } catch { /* no storage */ }
   return d;
 }
@@ -82,6 +83,7 @@ for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
     if (k === 'points') settings.points = v === '21' ? 21 : v === '15' ? 15 : 11;
     if (k === 'difficulty') settings.difficulty = v as Settings['difficulty'];
     if (k === 'lefty') settings.lefty = v === 'true';
+    if (k === 'format') { settings.format = v === 'doubles' ? 'doubles' : 'singles'; if (state === 'menu') game = attract(); }
     if (k === 'lights') { lighting = v as Lighting; localStorage.setItem('shuttl.lights', v); scene.setLighting(lighting); }
     input.lefty = settings.lefty;
     save(); syncSeg();
@@ -151,8 +153,15 @@ let tipKey = '';
 function tip(g: Game) {
   const side = settings.lefty ? 'left' : 'right';
   let key = '', text = '';
-  if (g.mode === 'serve' && g.server === 'p') {
-    key = 'serve'; text = `Your serve: swipe up on the ${side}. Long for deep, short for short. Pinch to zoom now; it locks once the rally starts.`;
+  const doubles = g.format === 'doubles';
+  if (g.mode === 'serve' && g.serverSlot === g.you) {
+    key = 'serve'; text = doubles
+      ? `Your serve: swipe up on the ${side}. Short is the doubles serve; a long one must land before the inner back line.`
+      : `Your serve: swipe up on the ${side}. Long for deep, short for short. Pinch to zoom now; it locks once the rally starts.`;
+  } else if (doubles && g.mode === 'serve' && g.receiverSlot !== g.you && g.server !== g.me.team) {
+    key = 'dreceive'; text = 'Your partner receives this serve. Only the player diagonal to the server may return it.';
+  } else if (doubles && g.mode === 'serve' && g.server === g.me.team) {
+    key = 'dpartner'; text = 'Your partner serves this point. Get ready in your court.';
   } else if (g.mode === 'serve') {
     key = 'zoom'; text = 'Pinch to zoom while the serve is set up. The view locks once the rally starts.';
   } else if (g.canDive) {
@@ -177,7 +186,7 @@ function handleEvents() {
         const shot = SHOTS[e.shot];
         sfx.hit(shot.pace, e.perfect);
         if (shot.pace === 'smash') scene.kick(e.rush ? 0.35 : 0.18);
-        if (e.who === 'p') {
+        if (e.slot === game.you) {
           if (e.rush) callout('RUSH!', 'perfect');
           else if (e.shot === 'dive') callout('Dive!', 'good');
           else if (e.mishit) callout('Mishit!', 'bad');
@@ -187,12 +196,13 @@ function handleEvents() {
         if (game.rally === 20) sfx.crowd(20);
         break;
       }
-      case 'whiff': callout(e.reason, 'bad'); break;
+      case 'whiff': if (e.slot === game.you) callout(e.reason, 'bad'); break;
       case 'land': sfx.land(); if (e.inside) buzz(20); break;
-      case 'swing': showRead(e.read); break;
+      case 'swing': if (e.slot === game.you) showRead(e.read); break;
       case 'point': {
         const mine = e.winner === 'p';
-        const text = mine ? (e.reason === 'Winner' ? 'Winner!' : `${e.reason}: your point`) : e.reason === 'Winner' ? 'Point to CPU' : `${e.reason}: CPU point`;
+        const partner = mine && e.reason === 'Winner' && game.sh.lastSlot !== game.you;
+        const text = mine ? (e.reason === 'Winner' ? (partner ? 'Partner winner!' : 'Winner!') : `${e.reason}: your point`) : e.reason === 'Winner' ? 'Point to CPU' : `${e.reason}: CPU point`;
         callout(text, mine ? 'good' : 'bad');
         sfx.crowd(game.rally);
         scene.arena.cheer(game.rally);

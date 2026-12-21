@@ -10,7 +10,7 @@ function shortDrop(seed = 1, standZ = 4.0) {
   while (g.mode === 'serve') g.update(1 / 120);
   Object.assign(g.P, { x: 0, z: standZ, vx: 0, vz: 0 });
   g.sh.p = { x: 0, y: 1.0, z: -1.2 };
-  (g as unknown as { hit: (...a: unknown[]) => boolean }).hit('a', 'net', 0, 0.9, 0, true);
+  (g as unknown as { hit: (...a: unknown[]) => boolean }).hit(1, 'net', 0, 0.9, 0, true); // slot 1 is the far-side player in singles
   return g;
 }
 
