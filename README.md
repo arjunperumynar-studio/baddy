@@ -27,7 +27,8 @@ Same setup as Crates and Tilecraft (Vite, `base: './'`, the build-time service w
 | `src/render/scene.ts` | Renders a match: camera (follows the shuttle a little, pinch or wheel zoom, landscape or portrait framing), shuttle with tumble on mishits, ribbon trail coloured by pace, and depth cues: shadow, drop line, expected-landing ring (lime in, coral out) and the reach ring |
 | `src/render/arena.ts` | The venue: a warehouse tournament hall with a show court, practice courts with players drilling, stands with an instanced crowd that cheers long rallies, ad boards, umpire's chair, trusses and lights |
 | `src/render/figure.ts` | Chibi players: the racket is aimed at the real contact point and turned through an overhead, forehand, backhand, underarm or diving stroke |
-| `src/render/textures.ts` | Court mats, concrete, cladding, windows, boards and feathers, drawn on canvases at start-up |
+| `src/render/textures.ts` | Court mats, concrete, maple planks, cladding, windows, boards, feathers, kit cloth, strings and net mesh, drawn on canvases at start-up |
+| `src/render/style.ts` | The art-style feature flag: Polished (default) or Classic |
 | `src/ui/input.ts` | Split-screen touch: floating joystick, double-tap dash, swipe capture. WASD or arrows on a keyboard |
 | `src/main.ts` | Menus, HUD, the timing ring, the power and timing readout, game loop and service worker registration |
 
@@ -80,7 +81,7 @@ UI text stays in the system sans).
 The app opens on a short animated sequence on Sorbet ink (`src/ui/splash.ts`): the pleated fan opens, the cork
 drops in, the mark tips to its lean and "shuttl" rises. Tap to skip; reduced-motion users get a quick fade.
 
-The menu is the live attract-mode rally with a floating settings tile (Game to, Opponent, Hand, Lighting) and a Start
+The menu is the live attract-mode rally with a floating settings tile (Mode, Game to, Opponent, Hand, Lighting, Look) and a Start
 button; tap anywhere off the tile to flick the Shuttl mark across the screen. The tile leans with the pointer
 or the phone's tilt. Tips show in a floating card at the bottom during play, and the `?` button opens How to
 play as a bottom sheet. Pinch zoom works on the menu and during the serve, and locks once a rally starts.
@@ -88,5 +89,12 @@ Early swings get 1.5 times the window of late ones (`EARLY` in `src/sim/game.ts`
 Lighting (Soft by default, Normal, Bright) sets the renderer's exposure and is kept in `localStorage` as
 `shuttl.lights`. Players point their free hand at a high shuttle coming to them and through overheads and smashes,
 for balance (`track` in `src/render/figure.ts`).
+
+Look (Polished by default, Classic) is a feature flag for the art style, kept in `localStorage` as `shuttl.look`
+and overridable with `?look=classic` or `?look=polished` in the URL; switching it reloads the page. Polished adds ink
+outlines, mesh and ribbed kit with piping and the fan mark, coloured irises with two highlights, lashes and brows,
+headband, wristbands, socks, cream soles, grip tape and string beds, plus worn court lines, mat grain and seams, a
+maple floor and a mesh net with post caps. Classic is the earlier flat look. Mocks:
+https://claude.ai/artifact/FPh6obEfSc7Xcypt4JhZQA
 
 Art direction, brand and homepage designs: https://claude.ai/artifact/CkpJ47HDm556WYRrnL2i7X

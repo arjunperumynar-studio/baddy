@@ -5,6 +5,8 @@
 import * as THREE from 'three';
 import type { ShotKey } from '../sim/shots';
 import type { SwingKind } from '../sim/game';
+import { polished } from './style';
+import { kitTexture, stringTexture } from './textures';
 
 export interface Pose {
   x: number; z: number; vx: number; vz: number;
@@ -22,7 +24,11 @@ export interface Pose {
   splitT?: number;
 }
 
-export interface Look { shirt: number; shorts: number; skin: number; hair: number; shoes: number; trim?: number }
+export interface Look {
+  shirt: number; shorts: number; skin: number; hair: number; shoes: number; trim?: number;
+  /** Polished look only: iris colour, headband, wristband accent and racket grip. */
+  eye?: number; band?: number; accent?: number; grip?: number;
+}
 
 /** The model is drawn small and scaled up, so the racket can reach real contact heights. */
 const S = 1.22;
@@ -51,7 +57,41 @@ const geo = {
   handle: new THREE.CylinderGeometry(0.018, 0.018, 0.32, 6).translate(0, 0.5, 0),
   frame: new THREE.TorusGeometry(0.12, 0.016, 6, 24).scale(0.85, 1.15, 1).translate(0, 0.8, 0),
   strings: new THREE.CircleGeometry(0.115, 20).scale(0.85, 1.15, 1).translate(0, 0.8, 0),
+  // Polished extras.
+  iris: new THREE.SphereGeometry(0.038, 12, 10).scale(1, 1.25, 0.4),
+  shine2: new THREE.SphereGeometry(0.009, 6, 6),
+  lash: new THREE.TorusGeometry(0.052, 0.011, 4, 14, Math.PI).scale(1, 1.35, 1),
+  brow: new THREE.TorusGeometry(0.04, 0.009, 4, 10, Math.PI).scale(1, 0.6, 1),
+  band: new THREE.TorusGeometry(0.29, 0.026, 8, 40),
+  hairShine: new THREE.TorusGeometry(0.225, 0.012, 4, 24, Math.PI * 0.6),
+  sleeve: new THREE.CylinderGeometry(0.078, 0.07, 0.13, 12).translate(0, 0.065, 0),
+  forearm: new THREE.CylinderGeometry(0.055, 0.05, 0.3, 10).translate(0, 0.17, 0),
+  freeSleeve: new THREE.CylinderGeometry(0.078, 0.07, 0.13, 12).translate(0, -0.065, 0),
+  freeForearm: new THREE.CylinderGeometry(0.055, 0.05, 0.3, 10).translate(0, -0.17, 0),
+  wrist: new THREE.CylinderGeometry(0.066, 0.066, 0.06, 12),
+  sock: new THREE.CylinderGeometry(0.078, 0.076, 0.09, 12),
+  sockStripe: new THREE.CylinderGeometry(0.081, 0.081, 0.018, 12),
+  sole: new THREE.SphereGeometry(0.1, 12, 8).scale(1.08, 0.32, 1.5).translate(0, -0.42, -0.04),
 };
+/** Ink outline for the polished look: the back faces of each part, pushed out along its normals. */
+const outlines = new Map<number, THREE.MeshBasicMaterial>();
+function outlineMat(w: number) {
+  let mat = outlines.get(w);
+  if (!mat) {
+    mat = new THREE.MeshBasicMaterial({ color: 0x3b2f4a, side: THREE.BackSide });
+    mat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\ntransformed += normal * ${w.toFixed(4)};`);
+    };
+    mat.customProgramCacheKey = () => `outline${w}`;
+    outlines.set(w, mat);
+  }
+  return mat;
+}
+function outline<T extends THREE.Mesh>(mesh: T, w = 0.014): T {
+  if (polished) mesh.add(new THREE.Mesh(mesh.geometry, outlineMat(w)));
+  return mesh;
+}
+let strings: THREE.Material | null = null;
 const ink = new THREE.MeshBasicMaterial({ color: 0x1a1426 });
 const white = new THREE.MeshBasicMaterial({ color: 0xffffff });
 const blush = new THREE.MeshBasicMaterial({ color: 0xff8f9a, transparent: true, opacity: 0.75 });
@@ -109,33 +149,77 @@ export class Figure {
 
   constructor(look: Look, racketColor = 0xff6b5a) {
     const m = (c: number) => new THREE.MeshLambertMaterial({ color: c });
-    const shirt = m(look.shirt), skin = m(look.skin), shorts = m(look.shorts), shoes = m(look.shoes), hairM = m(look.hair);
+    const trim = look.trim ?? 0xffffff;
+    const skin = m(look.skin), shoes = m(look.shoes), hairM = m(look.hair);
+    const shirt = polished ? new THREE.MeshLambertMaterial({ map: kitTexture(look.shirt, trim, { piping: true, chest: true }) }) : m(look.shirt);
+    const sleeveM = polished ? new THREE.MeshLambertMaterial({ map: kitTexture(look.shirt, trim) }) : shirt;
+    const shorts = polished ? new THREE.MeshLambertMaterial({ map: kitTexture(look.shorts, 0xfffaf5, { rib: true, piping: true }) }) : m(look.shorts);
+    const O = outline;
     for (const [leg, x] of [[this.legL, -0.1], [this.legR, 0.1]] as const) {
       leg.position.set(x, 0.44, 0);
-      leg.add(new THREE.Mesh(geo.leg, skin), new THREE.Mesh(geo.shoe, shoes));
+      leg.add(O(new THREE.Mesh(geo.leg, skin)), O(new THREE.Mesh(geo.shoe, shoes)));
+      if (polished) {
+        // Cream socks with a stripe, and a cream sole under a coloured upper.
+        const sock = O(new THREE.Mesh(geo.sock, m(0xfffaf5)), 0.01); sock.position.y = -0.3;
+        const stripe = new THREE.Mesh(geo.sockStripe, m(trim === 0xfffaf5 ? look.shirt : trim)); stripe.position.y = -0.275;
+        leg.add(sock, stripe, O(new THREE.Mesh(geo.sole, m(0xfffaf5)), 0.01));
+      }
       this.body.add(leg);
     }
     const add = (g: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => {
       const mesh = new THREE.Mesh(g, mat); mesh.position.set(x, y, z); this.body.add(mesh); return mesh;
     };
-    add(geo.shorts, shorts, 0, 0.5, 0);
-    add(geo.torso, shirt, 0, 0.8, 0);
-    add(geo.collar, m(look.trim ?? 0xffffff), 0, 1.0, 0);
-    add(geo.head, skin, 0, 1.36, 0);
-    add(geo.hair, hairM, 0, 1.4, 0.03).rotation.x = -0.25;
+    O(add(geo.shorts, shorts, 0, 0.5, 0));
+    O(add(geo.torso, shirt, 0, 0.8, 0));
+    add(geo.collar, m(trim), 0, 1.0, 0);
+    O(add(geo.head, skin, 0, 1.36, 0), 0.016);
+    const hair = O(add(geo.hair, hairM, 0, 1.4, 0.03), 0.016);
+    hair.rotation.x = -0.25;
     for (const x of [-0.17, -0.05, 0.08, 0.19]) add(geo.bang, hairM, x, 1.56 - Math.abs(x) * 0.3, -0.24);
-    add(geo.tuft, hairM, 0.03, 1.77, 0.02).rotation.z = -0.4;
+    O(add(geo.tuft, hairM, 0.03, 1.77, 0.02), 0.01).rotation.z = -0.4;
     for (const x of [-0.12, 0.12]) {
       add(geo.eye, ink, x, 1.36, -0.3);
-      add(geo.shine, white, x + 0.018, 1.39, -0.33);
+      if (polished) {
+        // Coloured iris, a big and a small highlight, a lash line and a brow.
+        add(geo.iris, m(look.eye ?? 0x8a5a3c), x, 1.345, -0.318);
+        add(geo.shine, white, x - 0.016, 1.385, -0.337);
+        add(geo.shine2, white, x + 0.017, 1.325, -0.336);
+        add(geo.lash, ink, x, 1.36, -0.312).rotation.x = -0.15;
+        add(geo.brow, ink, x * 1.05, 1.47, -0.292).rotation.x = -0.35;
+      } else add(geo.shine, white, x + 0.018, 1.39, -0.33);
       add(geo.cheek, blush, x * 1.65, 1.27, -0.27);
     }
     add(geo.mouth, ink, 0, 1.25, -0.32).rotation.z = Math.PI;
+    if (polished) {
+      // Hair shine, and a headband for those who wear one. Both follow the tilt of the hair.
+      const cap = new THREE.Group();
+      cap.position.copy(hair.position); cap.rotation.x = hair.rotation.x;
+      const shine = new THREE.Mesh(geo.hairShine, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 }));
+      shine.position.y = 0.27; shine.rotation.set(-Math.PI / 2, 0, Math.PI * 0.2);
+      cap.add(shine);
+      if (look.band !== undefined) {
+        const band = O(new THREE.Mesh(geo.band, m(look.band)), 0.01);
+        // Stretched forward a little so it sits over the fringe at the front.
+        band.position.set(0, 0.2, -0.035); band.rotation.x = Math.PI / 2; band.scale.set(1, 1.13, 1);
+        cap.add(band);
+      }
+      this.body.add(cap);
+    }
     this.arm.position.set(SHOULDER.x, SHOULDER.y, 0);
-    this.arm.add(new THREE.Mesh(geo.arm, shirt), new THREE.Mesh(geo.hand, skin), new THREE.Mesh(geo.handle, m(0x222633)),
-      new THREE.Mesh(geo.frame, m(racketColor)), new THREE.Mesh(geo.strings, stringMat));
+    strings ??= polished ? new THREE.MeshBasicMaterial({ map: stringTexture(), transparent: true, side: THREE.DoubleSide, depthWrite: false }) : stringMat;
+    const grip = m(polished ? look.grip ?? 0xb8a4f0 : 0x222633);
+    if (polished) {
+      const wrist = O(new THREE.Mesh(geo.wrist, m(look.accent ?? trim)), 0.008); wrist.position.y = 0.27;
+      this.arm.add(O(new THREE.Mesh(geo.sleeve, sleeveM)), O(new THREE.Mesh(geo.forearm, skin)), wrist);
+    } else this.arm.add(new THREE.Mesh(geo.arm, shirt));
+    this.arm.add(O(new THREE.Mesh(geo.hand, skin), 0.01), O(new THREE.Mesh(geo.handle, grip), 0.006),
+      O(new THREE.Mesh(geo.frame, m(racketColor)), 0.008), new THREE.Mesh(geo.strings, strings));
     this.free.position.set(-SHOULDER.x, SHOULDER.y, 0);
-    this.free.add(new THREE.Mesh(geo.freeArm, shirt), new THREE.Mesh(geo.freeHand, skin));
+    if (polished) {
+      const wrist = O(new THREE.Mesh(geo.wrist, m(look.accent ?? trim)), 0.008); wrist.position.y = -0.27;
+      this.free.add(O(new THREE.Mesh(geo.freeSleeve, sleeveM)), O(new THREE.Mesh(geo.freeForearm, skin)), wrist);
+    } else this.free.add(new THREE.Mesh(geo.freeArm, shirt));
+    this.free.add(O(new THREE.Mesh(geo.freeHand, skin), 0.01));
     this.body.add(this.arm, this.free);
     this.body.scale.setScalar(S);
     this.root.add(this.body);

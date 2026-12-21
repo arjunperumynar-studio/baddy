@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { COURT } from '../sim/physics';
 import { CORK, FOLDS, SKIRT, SORBET } from '../ui/logo';
+import { polished } from './style';
 
 function canvas(w: number, h: number) {
   const c = document.createElement('canvas');
@@ -39,10 +40,26 @@ export function courtTexture(court: string, surround: string, line = '#ffffff', 
     g.lineWidth = 0.12 * ppm;
     g.strokeRect(X(-W - 0.3), Z(-L - 0.3), (W * 2 + 0.6) * ppm, (L * 2 + 0.6) * ppm);
   }
+  if (polished) {
+    // Polished: a heavier woven grain and faint seams where the mat rolls were joined.
+    grain(g, c.width, c.height, 60000, 0.045);
+    g.fillStyle = 'rgba(59,47,74,0.1)';
+    for (const z of [-L / 2.6, L / 2.6, -L * 0.9, L * 0.9]) g.fillRect(X(-W - 0.3), Z(z), (W * 2 + 0.6) * ppm, 2);
+  }
   g.fillStyle = line;
   const lw = 0.04 * ppm;
-  const vline = (x: number, z1: number, z2: number) => g.fillRect(X(x) - lw / 2, Z(z1), lw, (z2 - z1) * ppm);
-  const hline = (z: number) => g.fillRect(X(-W), Z(z) - lw / 2, W * 2 * ppm, lw);
+  // Polished lines are scuffed: flecks of the mat show through the paint.
+  const wear = (x: number, y: number, w: number, h: number) => {
+    if (!polished) return;
+    g.fillStyle = court;
+    for (let i = 0, n = (w * h) / 14; i < n; i++) {
+      g.globalAlpha = 0.35 + Math.random() * 0.5;
+      g.fillRect(x + Math.random() * w, y + Math.random() * h, 1.5, 1.5);
+    }
+    g.globalAlpha = 1; g.fillStyle = line;
+  };
+  const vline = (x: number, z1: number, z2: number) => { g.fillRect(X(x) - lw / 2, Z(z1), lw, (z2 - z1) * ppm); wear(X(x) - lw / 2, Z(z1), lw, (z2 - z1) * ppm); };
+  const hline = (z: number) => { g.fillRect(X(-W), Z(z) - lw / 2, W * 2 * ppm, lw); wear(X(-W), Z(z) - lw / 2, W * 2 * ppm, lw); };
   for (const x of [-W, -COURT.halfW, COURT.halfW, W]) vline(x, -L, L);
   for (const z of [-L, L, -COURT.shortLine, COURT.shortLine, -(L - 0.76), L - 0.76]) hline(z);
   vline(0, -L, -COURT.shortLine);
@@ -183,4 +200,87 @@ export function brandTexture(slots: string[], bg: string, fg: string, w = 2048, 
     void document.fonts.load(`400 40px 'DM Serif Display'`).then(() => { draw(); t.needsUpdate = true; }).catch(() => {});
   }
   return t;
+}
+
+const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
+
+/** Fine speckle over a whole canvas, light and dark, so surfaces read as cloth or matting. */
+function grain(g: CanvasRenderingContext2D, w: number, h: number, n: number, a = 0.05, size = 2) {
+  for (let i = 0; i < n; i++) {
+    g.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '59,47,74'},${a})`;
+    g.fillRect(Math.random() * w, Math.random() * h, size, size);
+  }
+}
+
+/**
+ * Polished kit, wrapped round a cylinder (u = 0 is the back, 0.5 the front, 0.25 and 0.75 the
+ * sides): mesh dots or ribbing, side piping, and on shirts two buttons and the fan mark on the chest.
+ */
+export function kitTexture(base: number, trim: number, opts: { rib?: boolean; piping?: boolean; chest?: boolean } = {}) {
+  const w = 256, h = 128;
+  const { c, g } = canvas(w, h);
+  g.fillStyle = hex(base); g.fillRect(0, 0, w, h);
+  if (opts.rib) {
+    g.fillStyle = 'rgba(59,47,74,0.09)';
+    for (let x = 0; x < w; x += 4) g.fillRect(x, 0, 2, h);
+  } else {
+    g.fillStyle = 'rgba(59,47,74,0.11)';
+    for (let y = 2; y < h; y += 5) for (let x = (y % 10) / 2; x < w; x += 5) g.fillRect(x, y, 1.6, 1.6);
+  }
+  grain(g, w, h, 2500, 0.06);
+  if (opts.piping) {
+    g.fillStyle = hex(trim);
+    for (const u of [0.25, 0.75]) g.fillRect(u * w - 4, 0, 8, h);
+  }
+  if (opts.chest) {
+    g.fillStyle = '#fffaf5'; g.strokeStyle = '#3b2f4a'; g.lineWidth = 1;
+    for (const y of [16, 30]) { g.beginPath(); g.arc(w * 0.5, y, 2.6, 0, Math.PI * 2); g.fill(); g.stroke(); }
+    drawMark(g, w * 0.58, 34, 22, '#fffaf5', hex(trim), hex(base));
+    // A small mark between the shoulders on the back too.
+    drawMark(g, w * 0.02, 30, 26, '#fffaf5', hex(trim), hex(base));
+    drawMark(g, w * 1.02, 30, 26, '#fffaf5', hex(trim), hex(base));
+  }
+  return tex(c);
+}
+
+/** A racket's string bed: a pale grid on clear. */
+export function stringTexture() {
+  const { c, g } = canvas(64, 64);
+  g.strokeStyle = 'rgba(255,250,245,0.85)'; g.lineWidth = 1.4;
+  g.beginPath();
+  for (let i = 2; i < 64; i += 6) { g.moveTo(i, 0); g.lineTo(i, 64); g.moveTo(0, i); g.lineTo(64, i); }
+  g.stroke();
+  return tex(c);
+}
+
+/** Maple boards for the hall floor: warm planks with staggered joints and grain. */
+export function plankTexture() {
+  const { c, g } = canvas(512, 512);
+  const tones = ['#f3cfa8', '#ecc296', '#f1c8a0', '#e8bd90', '#efc59b'];
+  const pw = 32;
+  for (let i = 0; i < 512 / pw; i++) {
+    g.fillStyle = tones[(i * 3) % tones.length]!;
+    g.fillRect(i * pw, 0, pw, 512);
+    // Grain: long faint streaks along the board.
+    for (let k = 0; k < 9; k++) {
+      g.fillStyle = `rgba(150,95,55,${0.05 + Math.random() * 0.06})`;
+      g.fillRect(i * pw + Math.random() * pw, Math.random() * 512, 1 + Math.random(), 60 + Math.random() * 200);
+    }
+    g.fillStyle = 'rgba(150,100,65,0.45)';
+    g.fillRect(i * pw, 0, 1.5, 512);
+    const off = (i * 197) % 512;
+    for (const y of [off, (off + 256) % 512]) g.fillRect(i * pw, y, pw, 1.5);
+  }
+  grain(g, 512, 512, 6000, 0.04);
+  return tex(c, [16, 14]);
+}
+
+/** Net mesh: an ink grid on clear, tiled along the net. */
+export function netTexture() {
+  const { c, g } = canvas(64, 64);
+  g.strokeStyle = 'rgba(59,47,74,0.85)'; g.lineWidth = 2;
+  g.beginPath();
+  for (let i = 1; i < 64; i += 16) { g.moveTo(i, 0); g.lineTo(i, 64); g.moveTo(0, i); g.lineTo(64, i); }
+  g.stroke();
+  return tex(c, [70, 9]);
 }

@@ -6,7 +6,8 @@
 import * as THREE from 'three';
 import { COURT } from '../sim/physics';
 import { Figure, type Look, type Pose } from './figure';
-import { MAT_L, MAT_W, brandTexture, concreteTexture, courtTexture, wallTexture, windowTexture } from './textures';
+import { MAT_L, MAT_W, brandTexture, concreteTexture, courtTexture, netTexture, plankTexture, wallTexture, windowTexture } from './textures';
+import { polished } from './style';
 
 const HALL = { x: 30, zBack: -30, zFront: 24, h: 14 };
 const SIDE_X = [-19, -9.6, 9.6, 19];
@@ -30,7 +31,7 @@ export class Arena {
   constructor() {
     const g = this.group;
     // Floor, walls, roof.
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(HALL.x * 2, HALL.zFront - HALL.zBack), new THREE.MeshLambertMaterial({ map: concreteTexture() }));
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(HALL.x * 2, HALL.zFront - HALL.zBack), new THREE.MeshLambertMaterial({ map: polished ? plankTexture() : concreteTexture() }));
     floor.rotation.x = -Math.PI / 2;
     floor.position.z = (HALL.zFront + HALL.zBack) / 2;
     g.add(floor);
@@ -244,15 +245,36 @@ export class Arena {
 function net(x: number, z: number) {
   const grp = new THREE.Group();
   const W = COURT.doublesHalfW;
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(W * 2, 0.76), new THREE.MeshBasicMaterial({ color: 0x3b2f4a, transparent: true, opacity: 0.35, side: THREE.DoubleSide }));
+  const netMat = polished
+    ? new THREE.MeshBasicMaterial({ map: netTexture(), transparent: true, side: THREE.DoubleSide, depthWrite: false })
+    : new THREE.MeshBasicMaterial({ color: 0x3b2f4a, transparent: true, opacity: 0.35, side: THREE.DoubleSide });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(W * 2, 0.76), netMat);
   mesh.position.set(0, COURT.netH - 0.38, 0);
-  const tape = new THREE.Mesh(new THREE.BoxGeometry(W * 2, 0.05, 0.02), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  const tape = new THREE.Mesh(new THREE.BoxGeometry(W * 2, 0.05, 0.02), new THREE.MeshBasicMaterial({ color: polished ? 0xfffaf5 : 0xffffff }));
   tape.position.y = COURT.netH;
   grp.add(mesh, tape);
+  if (polished) {
+    // A faint tint behind the mesh, an ink edge under the tape and along the bottom cord.
+    const tint = new THREE.Mesh(new THREE.PlaneGeometry(W * 2, 0.76), new THREE.MeshBasicMaterial({ color: 0x3b2f4a, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false }));
+    tint.position.copy(mesh.position);
+    const ink = new THREE.MeshBasicMaterial({ color: 0x3b2f4a });
+    const edge = new THREE.Mesh(new THREE.BoxGeometry(W * 2, 0.012, 0.024), ink);
+    edge.position.y = COURT.netH - 0.028;
+    const cord = new THREE.Mesh(new THREE.BoxGeometry(W * 2, 0.014, 0.014), ink);
+    cord.position.y = COURT.netH - 0.76;
+    grp.add(tint, edge, cord);
+  }
   for (const px of [-W, W]) {
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, COURT.netH), new THREE.MeshLambertMaterial({ color: 0xb8a4f0 }));
     post.position.set(px, COURT.netH / 2, 0);
     grp.add(post);
+    if (polished) {
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), new THREE.MeshLambertMaterial({ color: 0xfffaf5 }));
+      cap.position.set(px, COURT.netH + 0.03, 0);
+      const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.05, 16), new THREE.MeshLambertMaterial({ color: 0x8f76de }));
+      foot.position.set(px, 0.025, 0);
+      grp.add(cap, foot);
+    }
   }
   grp.position.set(x, 0, z);
   return grp;

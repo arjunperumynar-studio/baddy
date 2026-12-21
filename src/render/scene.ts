@@ -6,6 +6,7 @@ import { REACH, type Game } from '../sim/game';
 import { Arena, makeNet } from './arena';
 import { Figure } from './figure';
 import { featherTexture } from './textures';
+import { polished } from './style';
 
 // Sorbet: peach is you, lavender the opponent, mint means in, coral means out.
 const PEACH = 0xff9f90, LAV = 0xa58ee8, MINT = 0x3fbf8f, CORAL = 0xe8735f, INK = 0x3b2f4a;
@@ -25,10 +26,10 @@ export class Scene {
    * and hair, so the four read as two pairs. Slots a match doesn't use are hidden.
    */
   private figs = [
-    new Figure({ shirt: PEACH, shorts: INK, skin: 0xe8b48f, hair: 0x2a1d14, shoes: 0xffffff, trim: 0xfffaf5 }, 0x8f76de),
-    new Figure({ shirt: PEACH, shorts: INK, skin: 0x8d5a3b, hair: 0x5a3420, shoes: 0xffffff, trim: 0xfffaf5 }, 0x8f76de),
-    new Figure({ shirt: LAV, shorts: INK, skin: 0xa86f4c, hair: 0x111111, shoes: 0xffffff, trim: 0xfffaf5 }, CORAL),
-    new Figure({ shirt: LAV, shorts: INK, skin: 0xf0c8a0, hair: 0x8a5a2b, shoes: 0xffffff, trim: 0xfffaf5 }, CORAL),
+    new Figure({ shirt: PEACH, shorts: INK, skin: 0xe8b48f, hair: 0x2a1d14, shoes: 0xffffff, trim: 0xfffaf5, band: 0xfffaf5, eye: 0x8a5a3c, grip: 0xb8a4f0, accent: 0xb8a4f0 }, 0x8f76de),
+    new Figure({ shirt: PEACH, shorts: INK, skin: 0x8d5a3b, hair: 0x5a3420, shoes: 0xffffff, trim: 0xfffaf5, eye: 0x5a3a2a, grip: 0xb8a4f0, accent: 0xb8a4f0 }, 0x8f76de),
+    new Figure({ shirt: LAV, shorts: INK, skin: 0xa86f4c, hair: 0x111111, shoes: polished ? INK : 0xffffff, trim: 0xfffaf5, eye: 0x6a4fb0, grip: 0xffb3a7, accent: 0xffb3a7 }, CORAL),
+    new Figure({ shirt: LAV, shorts: INK, skin: 0xf0c8a0, hair: 0x8a5a2b, shoes: polished ? INK : 0xffffff, trim: 0xfffaf5, eye: 0x4f7fb0, grip: 0xffb3a7, accent: 0xffb3a7 }, CORAL),
   ];
   private shuttle = new THREE.Group();
   private tmp = new THREE.Vector3();
