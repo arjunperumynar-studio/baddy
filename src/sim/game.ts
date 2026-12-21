@@ -4,14 +4,32 @@
  */
 import { COURT, DT, copy, hdist, predict, solveLaunch, speed, step, v3, type V3 } from './physics';
 import { SHOTS, aimPoint, shotFor, type ShotKey, type Swipe } from './shots';
+import { defaultProfile, effectiveStats, type PlayerStats, type Profile } from './profile';
 
+/** A team: 'p' is the near side (the local player's), 'a' the far side. */
 export type Side = 'p' | 'a';
 export type Difficulty = 'casual' | 'standard' | 'pro';
+export type Format = 'singles' | 'doubles';
+/**
+ * Who drives a player slot. 'human' reads this device's input, 'ai' runs the built-in brain, and
+ * 'remote' is driven from outside through the same calls as a human (`swing`, `dive`, `dash` and
+ * the slot's `move`), for a second local player or a networked one later.
+ */
+export type Controller = 'human' | 'ai' | 'remote';
 
 export interface Settings {
   points: 11 | 15 | 21;
   difficulty: Difficulty;
   lefty: boolean;
+  /** Singles (1 v 1) or doubles (2 v 2). Defaults to singles. */
+  format?: Format;
+  /**
+   * Controller for each slot, in slot order: team p first, then team a. Slot 0 is this device's
+   * player. Defaults to slot 0 human and everyone else AI.
+   */
+  controllers?: Controller[];
+  /** Stats and gear for each slot, in slot order. Missing slots get the default (all 1) profile. */
+  profiles?: Profile[];
 }
 
 export interface Level {
@@ -60,6 +78,8 @@ export function swingKindFor(rel: V3, key: ShotKey | null): SwingKind {
   return rel.x < -0.1 ? 'backhand' : 'forehand';
 }
 const MAX_CONTACT_H = 2.9;
+/** Doubles long service line: 0.76 m inside the back line. */
+const DOUBLES_LONG_SERVE = COURT.halfL - 0.76;
 const BASE_Z = 3.3;
 const RUN_SPEED = 5.2;
 
@@ -77,11 +97,42 @@ export interface Body {
   downUntil: number;
 }
 
+/** Where a doubles player stands: front or back in attack, left or right in defence. */
+export type Role = 'front' | 'back' | 'left' | 'right';
+
+/** One player slot: its body, who drives it, and its own input and timing state. */
+export interface Player {
+  slot: number;
+  team: Side;
+  ctrl: Controller;
+  body: Body;
+  /** Service court the player stands in, from their own view. Changes only when their side wins a point on their own serve. */
+  court: 'R' | 'L';
+  role: Role;
+  /** Who this is: base stats and gear. */
+  profile: Profile;
+  /** The profile's stats with gear applied, worked out once at the start of the match. */
+  stats: PlayerStats;
+  stamina: number;
+  /** Joystick input, each -1..1; z is towards the back of the court. Only read for human and remote slots. */
+  move: { x: number; z: number };
+  dashing: boolean;
+  ideal: Ideal | null;
+  /** A low shuttle out of normal reach that a dive can still get to. */
+  diveSpot: Ideal | null;
+  diving: Ideal | null;
+  swingLock: number;
+  plan: Plan | null;
+  reactAt: number;
+}
+
 export interface Shuttle {
   p: V3; v: V3;
   held: boolean;
   live: boolean;
   lastHitter: Side;
+  /** Slot of the player who struck it last. */
+  lastSlot: number;
   shot: ShotKey;
   serve: { fromX: number } | null;
   netHit: boolean;
@@ -104,9 +155,9 @@ export interface SwingRead {
 export interface Ideal { t: number; pos: V3; locked: boolean }
 
 export type GameEvent =
-  | { type: 'hit'; who: Side; shot: ShotKey; perfect: boolean; rush: boolean; q: number; mishit: boolean }
-  | { type: 'swing'; read: SwingRead }
-  | { type: 'whiff'; reason: string }
+  | { type: 'hit'; who: Side; slot: number; shot: ShotKey; perfect: boolean; rush: boolean; q: number; mishit: boolean }
+  | { type: 'swing'; slot: number; read: SwingRead }
+  | { type: 'whiff'; slot: number; reason: string }
   | { type: 'land'; at: V3; inside: boolean }
   | { type: 'point'; winner: Side; reason: string }
   | { type: 'rush' }
@@ -119,44 +170,82 @@ export interface Stats { hits: number; perfects: number; longestRally: number; w
 const sideSign = (s: Side) => (s === 'p' ? 1 : -1);
 const other = (s: Side): Side => (s === 'p' ? 'a' : 'p');
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
+/** Shots that send the shuttle high and deep, handing the attack to the other side. */
+const lofted = (k: ShotKey) => k === 'clear' || k === 'lift' || k === 'serveLong';
 
 export class Game {
   t = 0;
   mode: 'serve' | 'rally' | 'point' | 'over' = 'serve';
   modeT = 0;
   score = { p: 0, a: 0 };
-  server: Side = 'p';
+  /** Slot of the player serving, and of the one who must return the serve. */
+  serverSlot = 0;
+  receiverSlot = 1;
   rally = 0;
   level: Level;
-  P: Body = mkBody(0.7, BASE_Z);
-  A: Body = mkBody(-0.7, -BASE_Z);
-  sh: Shuttle = { p: v3(), v: v3(), held: true, live: false, lastHitter: 'a', shot: 'clear', serve: null, netHit: false, wobble: 0, landing: null, landingIn: true };
-  stamina = 100;
+  format: Format;
+  /** Every player on court, team p first, then team a. */
+  players: Player[];
+  /** The slot this device controls. Its player's state is what `P`, `stamina`, `ideal` and the rest expose. */
+  you = 0;
+  /** Half the width of the court in play: the singles or the doubles sideline. */
+  halfW: number;
+  sh: Shuttle = { p: v3(), v: v3(), held: true, live: false, lastHitter: 'a', lastSlot: 1, shot: 'clear', serve: null, netHit: false, wobble: 0, landing: null, landingIn: true };
   rushMeter = 0;
   rushUsed = false;
-  /** Joystick input, each -1..1; z is towards the back of the court. */
-  move = { x: 0, z: 0 };
-  dashing = false;
-  ideal: Ideal | null = null;
-  /** A low shuttle out of normal reach that a dive can still get to. */
-  diveSpot: Ideal | null = null;
-  private diving: Ideal | null = null;
-  swingLock = 0;
   timeScale = 1;
   slowmo = 0;
   hitstop = 0;
   events: GameEvent[] = [];
   stats: Stats = { hits: 0, perfects: 0, longestRally: 0, winners: 0, smashes: 0 };
-  /** Lets the AI play the player's side too (tests, attract mode). */
+  /** Lets the AI play the human slots too (tests, attract mode). */
   autopilot = false;
-  private plans: Record<Side, Plan | null> = { p: null, a: null };
-  private reactAt: Record<Side, number> = { p: 0, a: 0 };
+  /** Which teammate goes for the incoming shuttle, decided once per shot. */
+  private owner: Record<Side, number | null> = { p: null, a: null };
   private acc = 0;
 
   constructor(public settings: Settings, private rand: () => number = Math.random) {
     this.level = LEVELS[settings.difficulty];
+    this.format = settings.format ?? 'singles';
+    this.halfW = this.format === 'doubles' ? COURT.doublesHalfW : COURT.halfW;
+    const n = this.format === 'doubles' ? 2 : 1;
+    const ctrls = settings.controllers ?? [];
+    this.players = [];
+    for (const team of ['p', 'a'] as const) {
+      for (let i = 0; i < n; i++) {
+        const slot = this.players.length;
+        const profile = settings.profiles?.[slot] ?? defaultProfile();
+        this.players.push({
+          profile, stats: effectiveStats(profile),
+          slot, team, ctrl: ctrls[slot] ?? (slot === 0 ? 'human' : 'ai'), body: mkBody(0, sideSign(team) * BASE_Z),
+          court: i === 0 ? 'R' : 'L', role: i === 0 ? 'right' : 'left', stamina: 100, move: { x: 0, z: 0 }, dashing: false,
+          ideal: null, diveSpot: null, diving: null, swingLock: 0, plan: null, reactAt: 0,
+        });
+      }
+    }
+    this.serverSlot = 0;
     this.setupServe();
   }
+
+  // ---------------------------------------------------------------- the local player, for the UI
+
+  get me() { return this.players[this.you]!; }
+  /** The local player's body. */
+  get P() { return this.me.body; }
+  /** The first opponent's body. */
+  get A() { return this.players.find((p) => p.team !== this.me.team)!.body; }
+  get stamina() { return this.me.stamina; }
+  set stamina(v: number) { this.me.stamina = v; }
+  get move() { return this.me.move; }
+  get ideal() { return this.me.ideal; }
+  get diveSpot() { return this.me.diveSpot; }
+  /** The serving team. Setting it hands the serve to that team's player in the right service court. */
+  get server(): Side { return this.players[this.serverSlot]!.team; }
+  set server(team: Side) { this.serverSlot = this.servingSlot(team); this.receiverSlot = this.receivingSlot(); }
+  get serverPlayer() { return this.players[this.serverSlot]!; }
+  teammates(team: Side) { return this.players.filter((p) => p.team === team); }
+  /** Is this slot driven by a person (here or remote), rather than the AI? */
+  isHuman(pl: Player) { return pl.ctrl !== 'ai' && !this.autopilot; }
 
   /** Advance by real seconds; runs fixed 120 Hz steps, slowed by slow motion and frozen by hit-stop. */
   update(realDt: number) {
@@ -168,92 +257,108 @@ export class Game {
     while (this.acc >= DT) { this.acc -= DT; this.tick(); }
   }
 
-  /** A finished swipe from the player. `ageMs` is how long ago the swing began; timing is judged from then. */
-  swing(sw: Swipe, ageMs = 0) {
-    if (this.mode === 'over' || this.autopilot) return;
-    const P = this.P, sh = this.sh;
+  /** A finished swipe. `ageMs` is how long ago the swing began; timing is judged from then. */
+  swing(sw: Swipe, ageMs = 0, slot = this.you) {
+    const me = this.players[slot];
+    if (!me || this.mode === 'over' || !this.isHuman(me)) return;
+    const P = me.body, sh = this.sh;
     if (this.mode === 'serve') {
-      if (this.server !== 'p' || !sh.held) return;
+      if (this.serverSlot !== slot || !sh.held) return;
       const key: ShotKey = sw.long || sw.dir !== 'up' ? 'serveLong' : 'serveShort';
-      const sx = Math.sign(P.x) || 1;
-      const s = SHOTS[key];
-      const depth = s.depth[0] + (s.depth[1] - s.depth[0]) * Math.min(1, sw.power);
-      this.hit('p', key, -sx * 1.25 + sw.aim * 0.45, depth, 0, false);
-      this.emit({ type: 'swing', read: { shot: key, power: sw.power, dt: 0, timing: 'good' } });
+      const t = this.serveTarget(slot, key, sw.aim, Math.min(1, sw.power));
+      this.hit(slot, key, t.x, t.depth, 0, false);
+      this.emit({ type: 'swing', slot, read: { shot: key, power: sw.power, dt: 0, timing: 'good' } });
       return;
     }
-    if (this.t < this.swingLock || this.t < P.downUntil || this.diving) return;
-    this.swingLock = this.t + 0.3;
+    if (this.t < me.swingLock || this.t < P.downUntil || me.diving) return;
+    me.swingLock = this.t + 0.3;
     P.swingT = this.t;
     P.swingShot = null;
-    const c = this.ideal?.pos ?? sh.p;
-    P.contact = this.rel(P, c, 'p');
+    const c = me.ideal?.pos ?? sh.p;
+    P.contact = this.rel(P, c, me.team);
     P.kind = swingKindFor(P.contact, null);
-    if (this.mode !== 'rally' || !sh.live || sh.lastHitter !== 'a') return;
-    const id = this.ideal;
+    if (this.mode !== 'rally' || !sh.live || sh.lastHitter === me.team) return;
+    const id = me.ideal;
     const dist = id ? hdist(id.pos, P) : Infinity;
     if (!id || dist > this.level.reach + 0.5) {
-      this.emit({ type: 'swing', read: { shot: this.shotForPlayer(sw), power: sw.power, dt: 0, timing: 'miss' } });
-      return this.whiff('Too far');
+      this.emit({ type: 'swing', slot, read: { shot: this.shotForPlayer(sw, slot), power: sw.power, dt: 0, timing: 'miss' } });
+      return this.whiff(slot, 'Too far');
     }
-    const low = this.stamina < 30 ? 0.8 : 1;
+    const low = me.stamina < 30 ? 0.8 : 1;
     const w = this.level.window * low, pf = this.level.perfect * low;
     const dt = this.t - Math.min(ageMs, 250) / 1000 * this.timeScale - id.t;
     // Early swings get a longer window than late ones: reaching out in front is easier than catching up.
     const span = dt < 0 ? w * EARLY : w;
     if (Math.abs(dt) > span) {
-      this.emit({ type: 'swing', read: { shot: this.shotForPlayer(sw), power: sw.power, dt, timing: 'miss' } });
-      return this.whiff(dt < 0 ? 'Too early' : 'Too late');
+      this.emit({ type: 'swing', slot, read: { shot: this.shotForPlayer(sw, slot), power: sw.power, dt, timing: 'miss' } });
+      return this.whiff(slot, dt < 0 ? 'Too early' : 'Too late');
     }
     // A stretch past normal reach can't be Perfect and wobbles more the further it is.
     const stretch = Math.max(0, Math.min(1, (dist - REACH) / Math.max(0.1, this.level.reach - REACH)));
     const perfect = Math.abs(dt) <= pf && stretch < 0.25;
     const q = perfect ? 0 : Math.max(Math.abs(dt) / span, stretch * 0.75);
-    const key = this.shotForPlayer(sw);
+    const key = this.shotForPlayer(sw, slot);
     const aim = aimPoint(key, sw, this.level.assist, this.level.overhit);
-    const mishit = this.hit('p', key, aim.x, aim.depth, q, perfect, dt);
+    // The swipe's aim is from the player's own view; the far team looks the other way.
+    const mishit = this.hit(slot, key, aim.x * sideSign(me.team), aim.depth, q, perfect, dt);
     const timing: SwingRead['timing'] = perfect ? 'perfect' : mishit ? 'mishit' : q < 0.4 ? 'good' : dt < 0 ? 'early' : 'late';
-    this.emit({ type: 'swing', read: { shot: key, power: sw.power, dt, timing } });
+    this.emit({ type: 'swing', slot, read: { shot: key, power: sw.power, dt, timing } });
   }
 
   /** The shot the swipe would play right now (for the preview marker and the swing). */
-  shotForPlayer(sw: Swipe): ShotKey {
-    const c = this.ideal?.pos ?? this.sh.p;
+  shotForPlayer(sw: Swipe, slot = this.you): ShotKey {
+    const me = this.players[slot]!;
+    const c = me.ideal?.pos ?? this.sh.p;
     return shotFor(sw, {
-      h: c.y, fromNet: Math.abs(c.z), forward: this.move.z < -0.45,
-      facingSmash: SHOTS[this.sh.shot].pace === 'smash', stamina: this.stamina,
+      h: c.y, fromNet: Math.abs(c.z), forward: me.move.z < -0.45,
+      facingSmash: SHOTS[this.sh.shot].pace === 'smash', stamina: me.stamina,
     });
   }
 
   /** Where the swipe would land, for the preview marker (no timing spread). */
-  previewTarget(sw: Swipe): { x: number; z: number } | null {
+  previewTarget(sw: Swipe, slot = this.you): { x: number; z: number } | null {
     if (!this.level.preview) return null;
+    const me = this.players[slot]!, s = sideSign(me.team);
     if (this.mode === 'serve') {
-      if (this.server !== 'p') return null;
+      if (this.serverSlot !== slot) return null;
       const key: ShotKey = sw.long || sw.dir !== 'up' ? 'serveLong' : 'serveShort';
-      const s = SHOTS[key];
-      return { x: -(Math.sign(this.P.x) || 1) * 1.25 + sw.aim * 0.45, z: -(s.depth[0] + (s.depth[1] - s.depth[0]) * Math.min(1, sw.power)) };
+      const t = this.serveTarget(slot, key, sw.aim, Math.min(1, sw.power));
+      return { x: t.x, z: -s * t.depth };
     }
-    if (!this.ideal) return null;
-    const a = aimPoint(this.shotForPlayer(sw), sw, this.level.assist, this.level.overhit);
-    return { x: a.x, z: -a.depth };
+    if (!me.ideal) return null;
+    const a = aimPoint(this.shotForPlayer(sw, slot), sw, this.level.assist, this.level.overhit);
+    return { x: a.x * s, z: -s * a.depth };
   }
 
-  /** Can the player dive for the incoming shuttle right now? */
-  get canDive() {
-    return !!this.diveSpot && !this.diving && this.stamina >= DIVE_COST && this.t >= this.P.downUntil && this.mode === 'rally';
+  /** Where a serve goes: diagonally across, as deep as the format's service court allows. */
+  private serveTarget(slot: number, key: ShotKey, aim: number, power: number) {
+    const b = this.players[slot]!.body, sx = Math.sign(b.x) || 1;
+    const s = SHOTS[key];
+    let [d0, d1] = s.depth;
+    // The doubles service court is short: a long serve must land inside the long service line.
+    if (this.format === 'doubles' && key === 'serveLong') { d0 = 5.2; d1 = DOUBLES_LONG_SERVE - 0.1; }
+    const across = this.format === 'doubles' ? 1.45 : 1.25;
+    return { x: -sx * across + aim * 0.45 * sideSign(this.players[slot]!.team), depth: d0 + (d1 - d0) * power };
+  }
+
+  /** Can the local player dive for the incoming shuttle right now? */
+  get canDive() { return this.canDiveSlot(this.you); }
+  canDiveSlot(slot: number) {
+    const me = this.players[slot]!;
+    return !!me.diveSpot && !me.diving && me.stamina >= DIVE_COST && this.t >= me.body.downUntil && this.mode === 'rally';
   }
 
   /** Throws the player full length at a low shuttle out of reach; plays a drop and leaves them on the floor. */
-  dive() {
-    if (!this.canDive || this.autopilot) return;
-    this.diving = this.diveSpot;
-    this.stamina -= DIVE_COST;
-    const P = this.P;
+  dive(slot = this.you) {
+    const me = this.players[slot]!;
+    if (!this.canDiveSlot(slot) || !this.isHuman(me)) return;
+    me.diving = me.diveSpot;
+    me.stamina -= DIVE_COST / me.stats.stamina;
+    const P = me.body;
     P.diveT = this.t;
     P.kind = 'dive';
     P.swingShot = 'dive';
-    P.contact = this.rel(P, this.diving!.pos, 'p');
+    P.contact = this.rel(P, me.diving!.pos, me.team);
   }
 
   /** A world point in a body's own frame: x to its right, y up, z forward (towards the net). */
@@ -262,17 +367,18 @@ export class Game {
     return { x: (p.x - b.x) * s, y: p.y, z: -(p.z - b.z) * s };
   }
 
-  dash() {
-    if (this.mode !== 'rally' || this.stamina < 15 || this.autopilot) return;
-    this.stamina -= 15;
-    this.dashing = true;
+  dash(slot = this.you) {
+    const me = this.players[slot]!;
+    if (this.mode !== 'rally' || me.stamina < 15 || !this.isHuman(me)) return;
+    me.stamina -= 15 / me.stats.stamina;
+    me.dashing = true;
   }
 
   // ---------------------------------------------------------------- internals
 
   private emit(e: GameEvent) { this.events.push(e); }
 
-  private whiff(reason: string) { this.emit({ type: 'whiff', reason }); }
+  private whiff(slot: number, reason: string) { this.emit({ type: 'whiff', slot, reason }); }
 
   private tick() {
     this.t += DT;
@@ -280,8 +386,7 @@ export class Game {
     const sh = this.sh;
     if (this.mode === 'serve') {
       this.holdShuttle();
-      const aiServes = this.server === 'a' || this.autopilot;
-      if (aiServes && this.modeT > 1.1) this.brainServe(this.server);
+      if (!this.isHuman(this.serverPlayer) && this.modeT > 1.1) this.brainServe(this.serverSlot);
       return;
     }
     if (this.mode === 'point') {
@@ -295,47 +400,77 @@ export class Game {
       if (step(sh.p, sh.v, DT, true)) sh.netHit = true;
       if (sh.p.y <= 0) { sh.p.y = 0; this.land(); }
     }
-    this.updateIdeal();
-    if (this.diving && this.t >= this.diving.t) {
-      this.diving = null;
-      if (sh.live && sh.lastHitter === 'a') {
-        const x = this.A.x > 0 ? -1.3 : 1.3;
-        const d = SHOTS.dive.depth;
-        this.hit('p', 'dive', x, d[0] + this.rand() * (d[1] - d[0]), 0.3, false);
-        this.emit({ type: 'swing', read: { shot: 'dive', power: 0.4, dt: 0, timing: 'good' } });
+    for (const pl of this.players) {
+      if (!this.isHuman(pl)) { pl.ideal = pl.diveSpot = null; continue; }
+      this.updateIdeal(pl);
+      if (pl.diving && this.t >= pl.diving.t) {
+        pl.diving = null;
+        if (sh.live && sh.lastHitter !== pl.team && this.mode === 'rally') {
+          const d = SHOTS.dive.depth;
+          this.hit(pl.slot, 'dive', this.openX(pl.team, 1.3), d[0] + this.rand() * (d[1] - d[0]), 0.3, false);
+          this.emit({ type: 'swing', slot: pl.slot, read: { shot: 'dive', power: 0.4, dt: 0, timing: 'good' } });
+        }
+        pl.body.downUntil = this.t + 0.9;
       }
-      this.P.downUntil = this.t + 0.9;
     }
-    this.brain('a');
-    if (this.autopilot) this.brain('p');
+    for (const pl of this.players) if (!this.isHuman(pl)) this.brain(pl);
     this.moveBodies();
-    this.stamina = clamp(this.stamina + DT * (Math.hypot(this.P.vx, this.P.vz) < 1.5 ? 9 : 3), 0, 100);
+    for (const pl of this.players) {
+      if (!this.isHuman(pl)) continue;
+      pl.stamina = clamp(pl.stamina + DT * (Math.hypot(pl.body.vx, pl.body.vz) < 1.5 ? 9 : 3) * pl.stats.stamina, 0, 100);
+    }
   }
 
   private holdShuttle() {
-    const b = this.server === 'p' ? this.P : this.A, s = sideSign(this.server);
+    const b = this.serverPlayer.body, s = sideSign(this.server);
     this.sh.p = v3(b.x + 0.25 * s, 1.05, b.z - 0.35 * s);
     this.sh.v = v3();
   }
 
+  /** The player of a team who serves at its current score: the one in the right court when it is even. */
+  private servingSlot(team: Side) {
+    const court = this.score[team] % 2 === 0 ? 'R' : 'L';
+    const mates = this.teammates(team);
+    return (mates.find((p) => p.court === court) ?? mates[0]!).slot;
+  }
+
+  /** The receiver stands diagonally opposite the server: in the same-named court on the other side. */
+  private receivingSlot() {
+    const srv = this.serverPlayer;
+    const mates = this.teammates(other(srv.team));
+    return (mates.find((p) => p.court === srv.court) ?? mates[0]!).slot;
+  }
+
   private setupServe() {
     const srv = this.server;
+    this.serverSlot = this.servingSlot(srv);
+    this.receiverSlot = this.receivingSlot();
     const even = this.score[srv] % 2 === 0;
-    // Both players stand in their right court when the server's score is even. The player's right
-    // is +x; the opponent faces us, so its right is -x.
-    const px = even ? 0.65 : -0.65;
-    Object.assign(this.P, mkBody(px, srv === 'p' ? 3.0 : 3.4));
-    Object.assign(this.A, mkBody(-px, srv === 'a' ? -3.0 : -3.4));
+    const doubles = this.format === 'doubles';
+    for (const pl of this.players) {
+      const s = sideSign(pl.team);
+      // A player's right is +x on the near side and -x on the far side (they face each other).
+      // In singles both players stand in their right court when the server's score is even; in
+      // doubles each player keeps their own court, so the server and receiver are always diagonal.
+      const court = doubles ? pl.court : even ? 'R' : 'L';
+      const cx = (court === 'R' ? 1 : -1) * s;
+      let x: number, z: number;
+      if (pl.slot === this.serverSlot) { x = cx * (doubles ? 0.55 : 0.65); z = doubles ? 2.35 : 3.0; }
+      else if (pl.slot === this.receiverSlot) { x = cx * (doubles ? 0.9 : 0.65); z = doubles ? 2.5 : 3.4; }
+      else if (pl.team === srv) { x = cx * 1.3; z = 4.2; }
+      else { x = cx * 1.5; z = 3.7; }
+      Object.assign(pl.body, mkBody(x, s * z));
+      pl.role = court === 'R' ? (s > 0 ? 'right' : 'left') : (s > 0 ? 'left' : 'right');
+      pl.ideal = pl.diveSpot = pl.diving = pl.plan = null;
+      pl.dashing = false;
+    }
     this.sh.held = true;
     this.sh.landing = null;
     this.sh.wobble = 0;
     this.sh.live = false;
     this.sh.netHit = false;
     this.sh.serve = null;
-    this.ideal = null;
-    this.diveSpot = null;
-    this.diving = null;
-    this.plans = { p: null, a: null };
+    this.owner = { p: null, a: null };
     this.rally = 0;
     this.rushUsed = false;
     this.mode = 'serve';
@@ -355,13 +490,13 @@ export class Game {
     this.setupServe();
   }
 
-  /** Plays a shot from wherever the shuttle is now. */
-  /** Plays the shot; returns true if it was a mishit off the frame. `dt` is the signed timing error. */
-  private hit(who: Side, key: ShotKey, aimX: number, depth: number, q: number, perfect: boolean, dt = 0): boolean {
-    const sh = this.sh, s = sideSign(who), body = who === 'p' ? this.P : this.A;
+  /** Plays the shot; returns true if it was a mishit off the frame. `aimX` is a world x; `dt` is the signed timing error. */
+  private hit(slot: number, key: ShotKey, aimX: number, depth: number, q: number, perfect: boolean, dt = 0): boolean {
+    const pl = this.players[slot]!, who = pl.team;
+    const sh = this.sh, s = sideSign(who), body = pl.body;
     const shot = SHOTS[key];
     let rush = false;
-    if (who === 'p') {
+    if (slot === this.you) {
       this.stats.hits++;
       if (perfect) { this.stats.perfects++; this.rushMeter = Math.min(100, this.rushMeter + 18); }
       if (this.rally >= 5) this.rushMeter = Math.min(100, this.rushMeter + 4);
@@ -369,16 +504,15 @@ export class Game {
         rush = true; this.rushUsed = true; this.rushMeter = 0; this.slowmo = 0.65;
         this.emit({ type: 'rush' });
       }
-      this.stamina = Math.max(0, this.stamina - shot.stamina);
       if (key === 'smash' || key === 'jumpSmash') this.stats.smashes++;
     }
-    // Off-centre timing spreads the shot and takes pace off it.
+    pl.stamina = Math.max(0, pl.stamina - shot.stamina / pl.stats.stamina);
     // Off-centre timing: a little spread near the middle of the window; towards its edges the shot
     // wobbles (early goes long and pulled, late falls short and pushed), and right at the edge it
     // can come off the frame entirely.
     const spread = perfect ? 0 : q < 0.4 ? q : q * 1.7;
     const way = Math.sign(dt);
-    let tx = aimX + (this.rand() - 0.5) * 1.3 * spread - way * q * q * 0.9;
+    let tx = aimX + (this.rand() - 0.5) * 1.3 * spread - way * q * q * 0.9 * s;
     let tz = depth * (1 - 0.08 * spread - way * 0.14 * q * q) + (this.rand() - 0.5) * 0.9 * spread;
     const mishit = !perfect && q > 0.8 && this.rand() < 0.5;
     if (mishit) {
@@ -389,7 +523,7 @@ export class Game {
     if (sh.held) { from.y = 1.0; }
     let v = solveLaunch(from, { x: tx, z: -s * tz }, shot.angle + (mishit ? 10 * (this.rand() - 0.3) : 0));
     if (mishit) v = { x: v.x * 0.9, y: v.y, z: v.z * 0.9 };
-    const boost = rush ? 1.2 : perfect ? 1.06 : 1;
+    const boost = (rush ? 1.2 : perfect ? 1.06 : 1) * pl.stats.power;
     if (boost !== 1 && shot.pace === 'smash') v = { x: v.x * boost, y: v.y * boost, z: v.z * boost };
     sh.v = v;
     sh.p = from;
@@ -398,12 +532,13 @@ export class Game {
     sh.live = true;
     sh.netHit = false;
     sh.lastHitter = who;
+    sh.lastSlot = slot;
     sh.shot = key;
     sh.wobble = perfect ? 0 : mishit ? 1 : q < 0.4 ? 0 : q;
     const path = predict(from, v, 6).pts;
     const land = path[path.length - 1] ?? from;
     sh.landing = copy(land);
-    sh.landingIn = Math.abs(land.x) <= COURT.halfW + 0.02 && Math.abs(land.z) <= COURT.halfL + 0.02;
+    sh.landingIn = Math.abs(land.x) <= this.halfW + 0.02 && Math.abs(land.z) <= COURT.halfL + 0.02;
     this.mode = 'rally';
     this.rally++;
     body.swingT = this.t;
@@ -411,23 +546,64 @@ export class Game {
     body.contact = this.rel(body, from, who);
     body.kind = swingKindFor(body.contact, key);
     if (key === 'jumpSmash') body.jumpT = this.t;
-    this.ideal = null;
-    this.plans[other(who)] = null;
-    this.plans[who] = null;
-    this.reactAt[other(who)] = this.t + (other(who) === 'a' || this.autopilot ? this.level.aiReact : 0);
+    for (const o of this.players) {
+      o.ideal = null;
+      o.plan = null;
+      if (o.team !== who) o.reactAt = this.t + (this.isHuman(o) ? 0 : this.level.aiReact);
+    }
+    this.owner = { p: null, a: null };
+    this.setRoles(who, key);
     if (shot.pace === 'smash') this.hitstop = 0.07;
-    this.emit({ type: 'hit', who, shot: key, perfect, rush, q, mishit });
+    this.emit({ type: 'hit', who, slot, shot: key, perfect, rush, q, mishit });
     return mishit;
+  }
+
+  /**
+   * Doubles formation after each shot. The side that can now hit down attacks front and back; the
+   * side that has to lift defends side by side. Whoever is already nearer a spot takes it.
+   */
+  private setRoles(hitter: Side, key: ShotKey) {
+    if (this.format !== 'doubles') return;
+    for (const team of ['p', 'a'] as const) {
+      const [m1, m2] = this.teammates(team);
+      if (!m1 || !m2) continue;
+      const s = sideSign(team);
+      const attacking = team === hitter ? !lofted(key) : lofted(key);
+      if (attacking) {
+        const front = Math.abs(m1.body.z) <= Math.abs(m2.body.z) ? m1 : m2;
+        front.role = 'front';
+        (front === m1 ? m2 : m1).role = 'back';
+      } else {
+        // 'right' is the player's own right: +x on the near side, -x on the far side.
+        const right = m1.body.x * s >= m2.body.x * s ? m1 : m2;
+        right.role = 'right';
+        (right === m1 ? m2 : m1).role = 'left';
+      }
+    }
+  }
+
+  /** Where a player heads between shots: base in singles, their formation spot in doubles. */
+  home(pl: Player): { x: number; z: number } {
+    const s = sideSign(pl.team), sx = this.sh.p.x;
+    if (this.format !== 'doubles') return { x: clamp(sx * 0.25, -0.8, 0.8), z: s * BASE_Z };
+    switch (pl.role) {
+      case 'front': return { x: clamp(sx * 0.35, -1.2, 1.2), z: s * 2.2 };
+      case 'back': return { x: clamp(sx * 0.3, -1, 1), z: s * 4.7 };
+      case 'right': return { x: s * 1.45 + clamp(sx * 0.15, -0.4, 0.4), z: s * 3.8 };
+      case 'left': return { x: -s * 1.45 + clamp(sx * 0.15, -0.4, 0.4), z: s * 3.8 };
+    }
   }
 
   private land() {
     const sh = this.sh, p = sh.p;
     sh.live = false;
     const hitter = sh.lastHitter;
-    let inside = Math.abs(p.x) <= COURT.halfW + 0.02 && Math.abs(p.z) <= COURT.halfL + 0.02;
+    let inside = Math.abs(p.x) <= this.halfW + 0.02 && Math.abs(p.z) <= COURT.halfL + 0.02;
     if (sh.serve) {
       const r = -sideSign(hitter);
-      inside = inside && p.z * r > 0 && Math.abs(p.z) >= COURT.shortLine - 0.02 && p.x * -Math.sign(sh.serve.fromX) >= -0.02;
+      // Doubles serves must also land inside the long service line, 0.76 m short of the back line.
+      const long = this.format === 'doubles' ? DOUBLES_LONG_SERVE : COURT.halfL;
+      inside = inside && p.z * r > 0 && Math.abs(p.z) >= COURT.shortLine - 0.02 && Math.abs(p.z) <= long + 0.02 && p.x * -Math.sign(sh.serve.fromX) >= -0.02;
     }
     const landedOn: Side = p.z > 0 ? 'p' : 'a';
     const winner: Side = inside ? other(landedOn) : other(hitter);
@@ -435,107 +611,179 @@ export class Game {
     if (sh.netHit) reason = 'Net';
     else if (!inside) reason = sh.serve ? 'Service fault' : 'Out';
     else reason = winner === hitter ? 'Winner' : 'Into the net';
-    if (inside && winner === hitter && hitter === 'p') { this.stats.winners++; this.rushMeter = Math.min(100, this.rushMeter + 20); }
+    if (inside && winner === hitter && sh.lastSlot === this.you) { this.stats.winners++; this.rushMeter = Math.min(100, this.rushMeter + 20); }
     this.score[winner]++;
-    this.server = winner;
+    this.awardServe(winner);
     this.stats.longestRally = Math.max(this.stats.longestRally, this.rally);
     this.mode = 'point';
     this.modeT = 0;
-    this.ideal = null;
+    for (const pl of this.players) pl.ideal = pl.diveSpot = null;
     this.emit({ type: 'land', at: copy(p), inside });
     this.emit({ type: 'point', winner, reason });
   }
 
-  /** The best moment for the player to hit the incoming shuttle: as high and as close as they can reach. */
-  private updateIdeal() {
-    const sh = this.sh;
-    if (!sh.live || sh.lastHitter !== 'a' || this.autopilot) { this.ideal = null; this.diveSpot = null; return; }
-    if (this.ideal?.locked) { this.diveSpot = null; return; }
+  /**
+   * Doubles service order: when the serving side wins the rally, the same player serves again from
+   * the other court (the pair swap courts). When the receivers win, the serve passes to them and
+   * nobody moves; the new server is whoever stands in the court that matches their score.
+   */
+  private awardServe(winner: Side) {
+    if (this.format === 'doubles' && winner === this.server) {
+      for (const pl of this.teammates(winner)) pl.court = pl.court === 'R' ? 'L' : 'R';
+    }
+    this.serverSlot = this.servingSlot(winner);
+    this.receiverSlot = this.receivingSlot();
+  }
+
+  /** The best moment for a human player to hit the incoming shuttle: as high and as close as they can reach. */
+  private updateIdeal(pl: Player) {
+    const sh = this.sh, P = pl.body, s = sideSign(pl.team);
+    // Only the receiver may return a serve.
+    if (!sh.live || sh.lastHitter === pl.team || (sh.serve && pl.slot !== this.receiverSlot)) { pl.ideal = null; pl.diveSpot = null; return; }
+    if (pl.ideal?.locked) { pl.diveSpot = null; return; }
     const { pts } = predict(sh.p, sh.v, 2.5);
     // A dive reaches further but only for a low shuttle, and only if the player can get there in time.
     let dive: Ideal | null = null;
     for (let i = 0; i < pts.length; i++) {
       const q = pts[i]!;
-      if (q.z < 0.2 || q.y < 0.08 || q.y > 1.5) continue;
-      const d = hdist(q, this.P), ti = (i + 1) * DT;
+      if (q.z * s < 0.2 || q.y < 0.08 || q.y > 1.5) continue;
+      const d = hdist(q, P), ti = (i + 1) * DT;
       if (d <= this.level.reach || d > Math.max(DIVE_REACH, this.level.reach + 1) || (d - 0.9) / DIVE_SPEED > ti) continue;
       if (!dive || q.y > dive.pos.y) dive = { t: this.t + ti, pos: q, locked: false };
     }
     let best: Ideal | null = null, bestScore = -Infinity;
     for (let i = 0; i < pts.length; i++) {
       const q = pts[i]!;
-      if (q.z < 0.2 || q.y < 0.1 || q.y > MAX_CONTACT_H) continue;
-      const d = hdist(q, this.P);
+      if (q.z * s < 0.2 || q.y < 0.1 || q.y > MAX_CONTACT_H) continue;
+      const d = hdist(q, P);
       if (d > this.level.reach) continue;
       const score = Math.min(q.y, 2.7) - 0.8 * d - (d > REACH ? 1.2 * (d - REACH) : 0);
       if (score > bestScore) { bestScore = score; best = { t: this.t + (i + 1) * DT, pos: q, locked: false }; }
     }
     if (best && best.t - this.t < 0.2) best.locked = true;
-    this.ideal = best;
-    this.diveSpot = best && best.pos.y > 0.6 ? null : dive;
+    pl.ideal = best;
+    pl.diveSpot = best && best.pos.y > 0.6 ? null : dive;
   }
 
   private moveBodies() {
-    const P = this.P, A = this.A;
-    if (!this.autopilot) {
-      let tx = 0, tz = 0;
-      const sp = RUN_SPEED * (this.stamina < 30 ? 0.8 : 1);
-      const dv = this.diving;
-      if (this.t < P.downUntil) { tx = 0; tz = 0; }
-      else if (dv) {
-        // Launch at the shuttle, stopping an arm and racket short of it.
-        const dx = dv.pos.x - P.x, dz = dv.pos.z - P.z, d = Math.hypot(dx, dz);
-        const v = d > 0.85 ? Math.min(DIVE_SPEED * 1.2, (d - 0.85) / Math.max(0.05, dv.t - this.t) + 1) : 0;
-        tx = d > 0 ? (dx / d) * v : 0; tz = d > 0 ? (dz / d) * v : 0;
-        P.vx = tx; P.vz = tz;
-      } else if (this.mode !== 'serve' && (this.move.x || this.move.z)) {
-        tx = this.move.x * sp; tz = this.move.z * sp; this.dashing = false;
-      } else if (this.dashing || (this.mode === 'rally' && this.sh.lastHitter === 'p')) {
-        // Drift back to base after a shot; a dash gets there fast.
-        const dx = -P.x * 0.9, dz = BASE_Z - P.z, d = Math.hypot(dx, dz);
-        const v = this.dashing ? 9 : 2;
-        if (d > 0.08) { tx = (dx / d) * Math.min(v, d * 6); tz = (dz / d) * Math.min(v, d * 6); } else this.dashing = false;
+    for (const pl of this.players) {
+      const P = pl.body, s = sideSign(pl.team);
+      if (this.isHuman(pl)) {
+        let tx = 0, tz = 0;
+        const sp = RUN_SPEED * pl.stats.speed * (pl.stamina < 30 ? 0.8 : 1);
+        const dv = pl.diving;
+        if (this.t < P.downUntil) { tx = 0; tz = 0; }
+        else if (dv) {
+          // Launch at the shuttle, stopping an arm and racket short of it.
+          const dx = dv.pos.x - P.x, dz = dv.pos.z - P.z, d = Math.hypot(dx, dz);
+          const v = d > 0.85 ? Math.min(DIVE_SPEED * 1.2, (d - 0.85) / Math.max(0.05, dv.t - this.t) + 1) : 0;
+          tx = d > 0 ? (dx / d) * v : 0; tz = d > 0 ? (dz / d) * v : 0;
+          P.vx = tx; P.vz = tz;
+        } else if (this.mode !== 'serve' && (pl.move.x || pl.move.z)) {
+          // The joystick is from the player's own view: the far team runs the other way round.
+          tx = pl.move.x * sp * s; tz = pl.move.z * sp * s; pl.dashing = false;
+        } else if (pl.dashing || (this.mode === 'rally' && this.sh.lastHitter === pl.team)) {
+          // Drift back to base after a shot; a dash gets there fast.
+          const h = this.format === 'doubles' ? this.home(pl) : { x: P.x * 0.1, z: s * BASE_Z };
+          const dx = h.x - P.x, dz = h.z - P.z, d = Math.hypot(dx, dz);
+          const v = pl.dashing ? 9 : 2;
+          if (d > 0.08) { tx = (dx / d) * Math.min(v, d * 6); tz = (dz / d) * Math.min(v, d * 6); } else pl.dashing = false;
+        }
+        const k = Math.min(1, DT * 18);
+        P.vx += (tx - P.vx) * k; P.vz += (tz - P.vz) * k;
+        P.x += P.vx * DT; P.z += P.vz * DT;
       }
-      const k = Math.min(1, DT * 18);
-      P.vx += (tx - P.vx) * k; P.vz += (tz - P.vz) * k;
-      P.x += P.vx * DT; P.z += P.vz * DT;
+      P.x = clamp(P.x, -3.3, 3.3);
+      P.z = s > 0 ? clamp(P.z, 0.35, 7.6) : clamp(P.z, -7.6, -0.35);
     }
-    P.x = clamp(P.x, -3.3, 3.3); P.z = clamp(P.z, 0.35, 7.6);
-    A.x = clamp(A.x, -3.3, 3.3); A.z = clamp(A.z, -7.6, -0.35);
+    // Partners keep out of each other's way: the AI one steps aside.
+    if (this.format === 'doubles') {
+      for (const team of ['p', 'a'] as const) {
+        const [m1, m2] = this.teammates(team);
+        if (!m1 || !m2) continue;
+        const dx = m2.body.x - m1.body.x, dz = m2.body.z - m1.body.z, d = Math.hypot(dx, dz);
+        if (d >= 0.75 || d < 1e-6) continue;
+        const push = (0.75 - d) * 0.5, ux = dx / d, uz = dz / d;
+        const h1 = this.isHuman(m1), h2 = this.isHuman(m2);
+        const f1 = h1 && !h2 ? 0 : h2 && !h1 ? 2 : 1, f2 = 2 - f1;
+        m1.body.x -= ux * push * f1; m1.body.z -= uz * push * f1;
+        m2.body.x += ux * push * f2; m2.body.z += uz * push * f2;
+      }
+    }
   }
 
   // ---------------------------------------------------------------- AI
 
-  private brainServe(who: Side) {
-    const b = who === 'p' ? this.P : this.A;
-    const long = this.rand() < 0.6;
+  private brainServe(slot: number) {
+    const b = this.players[slot]!.body;
+    // Doubles pairs mostly serve short to the T; singles players mostly serve long.
+    const long = this.rand() < (this.format === 'doubles' ? 0.2 : 0.6);
     const key: ShotKey = long ? 'serveLong' : 'serveShort';
     const s = SHOTS[key];
-    this.hit(who, key, -Math.sign(b.x) * (1.1 + this.rand() * 0.5), s.depth[0] + this.rand() * (s.depth[1] - s.depth[0]), 0, false);
+    if (this.format === 'doubles') {
+      const t = this.serveTarget(slot, key, 0, this.rand());
+      const across = long ? 1.0 + this.rand() * 1.1 : 0.35 + this.rand() * 0.7;
+      this.hit(slot, key, -Math.sign(b.x) * across, t.depth, 0, false);
+      return;
+    }
+    this.hit(slot, key, -Math.sign(b.x) * (1.1 + this.rand() * 0.5), s.depth[0] + this.rand() * (s.depth[1] - s.depth[0]), 0, false);
   }
 
-  /** The AI for one side: read the flight, run to the best contact point, then hit or leave it. */
-  private brain(who: Side) {
-    const sh = this.sh, s = sideSign(who), body = who === 'p' ? this.P : this.A, L = this.level;
-    const sp = L.aiSpeed;
+  /**
+   * Which teammate goes for the incoming shuttle: the receiver for a serve, otherwise whoever is
+   * nearer its flight. A person gets a little priority so the AI partner doesn't poach their shot.
+   */
+  ownerOf(team: Side): number {
+    const cached = this.owner[team];
+    if (cached !== null) return cached;
+    const mates = this.teammates(team);
+    let slot = mates[0]!.slot;
+    if (this.sh.serve) slot = this.receiverSlot;
+    else if (mates.length > 1) {
+      const s = sideSign(team);
+      const { pts } = predict(this.sh.p, this.sh.v, 3);
+      let best = Infinity;
+      for (const m of mates) {
+        let d = Infinity;
+        for (const q of pts) {
+          if (q.z * s < 0.25 || q.y < 0.15 || q.y > MAX_CONTACT_H) continue;
+          d = Math.min(d, hdist(q, m.body));
+        }
+        if (this.isHuman(m)) d -= 0.35;
+        if (d < best) { best = d; slot = m.slot; }
+      }
+    }
+    this.owner[team] = slot;
+    return slot;
+  }
+
+  /** The AI for one player: read the flight, run to the best contact point, then hit or leave it. */
+  private brain(pl: Player) {
+    const sh = this.sh, s = sideSign(pl.team), body = pl.body, L = this.level;
+    const sp = L.aiSpeed * pl.stats.speed;
     let tx: number, tz: number, vmax: number;
-    if (this.mode === 'rally' && sh.live && sh.lastHitter !== who) {
-      if (this.t < this.reactAt[who]) { tx = body.x; tz = body.z; vmax = 0; }
-      else {
-        let plan = this.plans[who];
-        if (!plan) plan = this.plans[who] = this.makePlan(who);
+    if (this.mode === 'rally' && sh.live && sh.lastHitter !== pl.team) {
+      if (this.t < pl.reactAt) { tx = body.x; tz = body.z; vmax = 0; }
+      else if (this.ownerOf(pl.team) !== pl.slot) {
+        // Partner's shuttle: cover the formation spot.
+        const h = this.home(pl);
+        tx = h.x; tz = h.z; vmax = sp * 0.8;
+      } else {
+        let plan = pl.plan;
+        if (!plan) plan = pl.plan = this.makePlan(pl);
         if (plan.leave) { tx = body.x; tz = body.z; vmax = 0; }
         else {
           tx = plan.pos.x; tz = plan.pos.z + s * 0.15; vmax = sp;
           if (!plan.done && this.t >= plan.t) {
             plan.done = true;
-            if (hdist(sh.p, body) < REACH + 0.25 && sh.p.y < MAX_CONTACT_H + 0.1 && sh.p.z * s > 0) this.brainHit(who);
+            if (hdist(sh.p, body) < REACH + 0.25 && sh.p.y < MAX_CONTACT_H + 0.1 && sh.p.z * s > 0) this.brainHit(pl);
           }
         }
       }
     } else {
-      // Recover towards base, shaded a little towards where the shuttle went.
-      tx = clamp(sh.p.x * 0.25, -0.8, 0.8); tz = s * BASE_Z; vmax = sp * 0.7;
+      // Recover towards base (or the formation spot), shaded a little towards the shuttle.
+      const h = this.home(pl);
+      tx = h.x; tz = h.z; vmax = sp * 0.7;
     }
     const dx = tx - body.x, dz = tz - body.z, d = Math.hypot(dx, dz);
     const v = Math.min(vmax, d * 8);
@@ -545,18 +793,18 @@ export class Game {
     body.x += body.vx * DT; body.z += body.vz * DT;
   }
 
-  private makePlan(who: Side): Plan {
-    const sh = this.sh, s = sideSign(who), body = who === 'p' ? this.P : this.A;
+  private makePlan(pl: Player): Plan {
+    const sh = this.sh, s = sideSign(pl.team), body = pl.body;
     const { pts } = predict(sh.p, sh.v, 4);
     const land = pts[pts.length - 1] ?? sh.p;
-    const out = Math.abs(land.x) > COURT.halfW + 0.05 || Math.abs(land.z) > COURT.halfL + 0.05 || land.z * s < 0;
+    const out = Math.abs(land.x) > this.halfW + 0.05 || Math.abs(land.z) > COURT.halfL + 0.05 || land.z * s < 0;
     if (out && this.rand() < this.level.aiLeave) return { t: 0, pos: land, leave: true, done: true };
     let best: Plan | null = null, bestScore = -Infinity, fallback: Plan | null = null, gap = Infinity;
     for (let i = 0; i < pts.length; i++) {
       const q = pts[i]!;
       if (q.z * s < 0.25 || q.y < 0.15 || q.y > MAX_CONTACT_H - 0.05) continue;
       const ti = (i + 1) * DT;
-      const need = Math.max(0, hdist(q, body) - REACH * 0.6) / this.level.aiSpeed;
+      const need = Math.max(0, hdist(q, body) - REACH * 0.6) / (this.level.aiSpeed * pl.stats.speed);
       const plan = { t: this.t + ti, pos: q, leave: false, done: false };
       if (need <= ti) {
         const score = Math.min(q.y, 2.6) - ti * 0.4;
@@ -566,10 +814,17 @@ export class Game {
     return best ?? fallback ?? { t: 0, pos: land, leave: true, done: true };
   }
 
-  private brainHit(who: Side) {
-    const sh = this.sh, s = sideSign(who), r = this.rand();
+  /** World x of the open side of the other team's court, `dist` from the centre line. */
+  private openX(team: Side, dist: number) {
+    const opps = this.teammates(other(team));
+    const ox = opps.reduce((a, o) => a + o.body.x, 0) / opps.length;
+    return ox > 0 ? -dist : dist;
+  }
+
+  private brainHit(pl: Player) {
+    const sh = this.sh, r = this.rand();
     const h = sh.p.y, near = Math.abs(sh.p.z) < 2.2;
-    const opp = who === 'p' ? this.A : this.P;
+    const opps = this.teammates(other(pl.team));
     let key: ShotKey;
     if (h > 1.7 && near) key = 'netKill';
     else if (h >= 1.9) key = Math.abs(sh.p.z) < 4.6 ? (r < 0.45 ? 'smash' : r < 0.75 ? 'drop' : 'clear') : r < 0.12 ? 'smash' : r < 0.55 ? 'drop' : 'clear';
@@ -577,17 +832,28 @@ export class Game {
     else if (SHOTS[sh.shot].pace === 'smash') key = r < 0.6 ? 'block' : 'lift';
     else key = near ? (r < 0.6 ? 'net' : 'lift') : r < 0.7 ? 'lift' : 'net';
     const shot = SHOTS[key];
-    // Aim away from the opponent, from the hitter's own view (its x is mirrored for the AI).
-    const away = opp.x > 0.2 ? -1 : opp.x < -0.2 ? 1 : this.rand() < 0.5 ? -1 : 1;
-    const side = this.rand() < 0.75 ? away : -away;
     const err = this.level.aiError;
-    let x = side * (1.2 + this.rand() * 0.8) + (this.rand() - 0.5) * 2 * err * 0.6;
+    let x: number;
+    if (opps.length === 1) {
+      // Aim away from the opponent (world x).
+      const opp = opps[0]!.body;
+      const away = opp.x > 0.2 ? -1 : opp.x < -0.2 ? 1 : this.rand() < 0.5 ? -1 : 1;
+      const side = this.rand() < 0.75 ? away : -away;
+      x = side * (1.2 + this.rand() * 0.8) + (this.rand() - 0.5) * 2 * err * 0.6;
+    } else {
+      // Doubles: find the gap, the line furthest from both opponents.
+      let best = 0, bestGap = -Infinity;
+      for (const cx of [-2.3, -1.2, 0, 1.2, 2.3]) {
+        const g = Math.min(...opps.map((o) => Math.abs(o.body.x - cx))) + this.rand() * 0.7;
+        if (g > bestGap) { bestGap = g; best = cx; }
+      }
+      x = best + (this.rand() - 0.5) * 2 * err * 0.6;
+    }
     let depth = shot.depth[0] + this.rand() * (shot.depth[1] - shot.depth[0]) + (this.rand() - 0.5) * err;
     if (this.rand() < this.level.aiBlunder) depth += this.rand() < 0.5 ? 1.8 : -2.5;
-    x = clamp(x, -3, 3);
+    x = clamp(x, -this.halfW - 0.4, this.halfW + 0.4);
     depth = Math.max(0.2, depth);
-    void s;
-    this.hit(who, key, x, depth, 0, false);
+    this.hit(pl.slot, key, x, depth, 0, false);
   }
 }
 

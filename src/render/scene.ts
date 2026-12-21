@@ -20,8 +20,16 @@ export class Scene {
   portrait = false;
   /** Debug: fixed camera position and look-at point, for close-ups in tests. */
   debugCam: { pos: [number, number, number]; look: [number, number, number] } | null = null;
-  private player = new Figure({ shirt: PEACH, shorts: INK, skin: 0xe8b48f, hair: 0x2a1d14, shoes: 0xffffff, trim: 0xfffaf5 }, 0x8f76de);
-  private opp = new Figure({ shirt: LAV, shorts: INK, skin: 0xa86f4c, hair: 0x111111, shoes: 0xffffff, trim: 0xfffaf5 }, CORAL);
+  /**
+   * One figure per player slot, team p first. Partners wear their side's kit with their own skin
+   * and hair, so the four read as two pairs. Slots a match doesn't use are hidden.
+   */
+  private figs = [
+    new Figure({ shirt: PEACH, shorts: INK, skin: 0xe8b48f, hair: 0x2a1d14, shoes: 0xffffff, trim: 0xfffaf5 }, 0x8f76de),
+    new Figure({ shirt: PEACH, shorts: INK, skin: 0x8d5a3b, hair: 0x5a3420, shoes: 0xffffff, trim: 0xfffaf5 }, 0x8f76de),
+    new Figure({ shirt: LAV, shorts: INK, skin: 0xa86f4c, hair: 0x111111, shoes: 0xffffff, trim: 0xfffaf5 }, CORAL),
+    new Figure({ shirt: LAV, shorts: INK, skin: 0xf0c8a0, hair: 0x8a5a2b, shoes: 0xffffff, trim: 0xfffaf5 }, CORAL),
+  ];
   private shuttle = new THREE.Group();
   private shadow: THREE.Mesh;
   private drop: THREE.Line;
@@ -42,7 +50,7 @@ export class Scene {
     this.scene.background = new THREE.Color(0xfbe6dc);
     this.scene.fog = new THREE.Fog(0xfbe6dc, 34, 80);
     this.scene.add(this.arena.group, makeNet(0, 0));
-    this.scene.add(this.player.root, this.opp.root);
+    this.scene.add(...this.figs.map((f) => f.root));
 
     // Shuttle: cork and a feathered skirt, built along +y so it can point along its flight.
     const cork = new THREE.Mesh(new THREE.SphereGeometry(0.034, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), new THREE.MeshLambertMaterial({ color: 0xf5efe0 }));
@@ -107,17 +115,25 @@ export class Scene {
     this.shake = Math.max(0, this.shake - dt * 1.5);
     if (this.debugCam) { this.camera.position.set(...this.debugCam.pos); this.camera.lookAt(...this.debugCam.look); }
 
-    this.player.holding = sh.held && g.server === 'p';
-    this.opp.holding = sh.held && g.server === 'a';
-    this.player.pose(P, t, 1, dt);
-    this.opp.pose(g.A, t, -1, dt);
+    // Figures follow slots by team: the near pair uses the first two, the far pair the last two.
+    const figFor = (slot: number) => {
+      const pl = g.players[slot]!, mates = g.teammates(pl.team);
+      return this.figs[(pl.team === 'p' ? 0 : 2) + mates.indexOf(pl)]!;
+    };
+    for (const f of this.figs) f.root.visible = false;
+    for (const pl of g.players) {
+      const f = figFor(pl.slot);
+      f.root.visible = true;
+      f.holding = sh.held && g.serverSlot === pl.slot;
+      f.pose(pl.body, t, pl.team === 'p' ? 1 : -1, dt);
+    }
 
     // Shuttle, pointed cork-first along its flight; a badly struck one tumbles.
     const s = sh.p;
     this.shuttle.position.set(s.x, s.y, s.z);
     if (sh.held) {
       // Before the serve the server holds it in the free hand, cork down.
-      (g.server === 'p' ? this.player : this.opp).handWorld(this.shuttle.position);
+      figFor(g.serverSlot).handWorld(this.shuttle.position);
       this.shuttle.position.y -= 0.06;
       this.shuttle.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0));
     }
@@ -152,7 +168,7 @@ export class Scene {
       this.landMark.position.set(L.x, 0.02, L.z);
       const pulse = 1 + Math.sin(performance.now() / 120) * 0.08;
       this.landMark.scale.setScalar(pulse);
-      const c = sh.landingIn ? (sh.lastHitter === 'a' ? MINT : 0xffffff) : CORAL;
+      const c = sh.landingIn ? (sh.lastHitter !== g.me.team ? MINT : 0xffffff) : CORAL;
       this.landMark.children.forEach((m) => ((m as THREE.Mesh).material as THREE.MeshBasicMaterial).color.setHex(c));
     } else if (!sh.live && !sh.held && L) {
       // After it lands, keep the mark where it fell for a moment.
@@ -160,7 +176,10 @@ export class Scene {
       this.landMark.position.set(s.x, 0.02, s.z);
       this.landMark.scale.setScalar(1);
     }
-    this.reach.visible = opts.markers && sh.live && sh.lastHitter === 'a';
+    // In doubles the reach ring stays on, faint, so you can tell yourself from your partner.
+    const incoming = sh.live && sh.lastHitter !== g.me.team;
+    this.reach.visible = opts.markers && (incoming || g.format === 'doubles');
+    (this.reach.material as THREE.MeshBasicMaterial).opacity = incoming ? 0.5 : 0.28;
     this.reach.position.set(P.x, 0.018, P.z);
     this.reach.scale.setScalar(g.level.reach / REACH);
     this.aimMark.visible = !!aim;

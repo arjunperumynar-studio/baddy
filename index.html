@@ -15,7 +15,7 @@
     <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png" />
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
     <title>Shuttl</title>
-    <meta name="claude:search" content="Shuttl is an arcade badminton game for the phone, played in portrait or landscape against a computer opponent on a 3D pastel tournament court. The left thumb runs with an invisible joystick and the right thumb swipes to play clears, drops, smashes, drives and net shots, timed to a shrinking ring. Rally point scoring to 11, 15 or 21 with three difficulty levels. A badminton sports game." />
+    <meta name="claude:search" content="Shuttl is an arcade badminton game for the phone, played in portrait or landscape against a computer opponent on a 3D pastel tournament court. The left thumb runs with an invisible joystick and the right thumb swipes to play clears, drops, smashes, drives and net shots, timed to a shrinking ring. Singles, or doubles with a computer partner against two computer players. Rally point scoring to 11, 15 or 21 with three difficulty levels. A badminton sports game." />
   </head>
   <body>
     <canvas id="gl"></canvas>
@@ -44,6 +44,7 @@
       <p class="flick">Tap anywhere to flick the shuttle</p>
       <div class="tile" id="tile">
         <div class="tile-head"><b>Match setup</b><span>Rally scoring</span></div>
+        <div class="row"><label>Mode</label><div class="seg" data-key="format"><button data-v="singles">Singles</button><button data-v="doubles">Doubles</button></div></div>
         <div class="row"><label>Game to</label><div class="seg" data-key="points"><button data-v="11">11</button><button data-v="15">15</button><button data-v="21">21</button></div></div>
         <div class="row"><label>Opponent</label><div class="seg" data-key="difficulty"><button data-v="casual">Casual</button><button data-v="standard">Standard</button><button data-v="pro">Pro</button></div></div>
         <div class="row"><label>Hand</label><div class="seg" data-key="lefty"><button data-v="false">Right</button><button data-v="true">Left</button></div></div>
@@ -64,6 +65,7 @@
       <p><b>Dive:</b> when a low shuttle is out of reach, the Dive button lights up. Tap it to throw yourself at it for a drop over the net. It costs stamina and leaves you on the floor for a moment.</p>
       <p>You can meet the shuttle from any side: overhead, forehand, backhand or underarm are picked from where it is. Tilt a swipe left or right to aim. Meet the shuttle high to attack; if it drops below your waist you can only defend. Let shots that are going out fall.</p>
       <p>The ring on the floor shows where the shuttle will land: lime when it's in, coral when it's going out. Play holding the phone either way: the view follows when you turn it. Pinch with two fingers or use the mouse wheel to zoom while a point is being served; the zoom locks once the rally starts.</p>
+      <p><b>Doubles:</b> you and a computer partner against two computer players, on the wide doubles court. Serve from your right court when your side's score is even, left when odd, to the player diagonally opposite; a doubles serve must land past the front service line and before the inner back line. Win a point on your serve and you switch courts and serve again; lose it and the serve passes over. After a lift your pair defends side by side; when you can hit down, one of you takes the net and the other the back. Your partner takes the shuttles nearer to them, but you can always step in.</p>
       <p><b>Keyboard:</b> WASD or arrows to move, drag with the mouse on the right half to hit, Space to dive.</p>
       <div class="buttons"><button id="howBack" class="primary">Got it</button></div>
     </section>
