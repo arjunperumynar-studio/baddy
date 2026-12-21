@@ -5,6 +5,7 @@ import { rng } from './rng';
 /** A rally where the opponent drops the shuttle short in front of a player standing deep. */
 function shortDrop(seed = 1, standZ = 4.0) {
   const g = new Game({ points: 11, difficulty: 'standard', lefty: false }, rng(seed));
+  g.dives = true;
   g.server = 'a';
   // Let the opponent serve, then replace the serve with a net shot that lands short in front of us.
   while (g.mode === 'serve') g.update(1 / 120);
@@ -21,6 +22,10 @@ function run(g: Game, s: number, each?: () => void) {
 }
 
 describe('automatic dive', () => {
+  it('is off by default for now', () => {
+    expect(new Game({ points: 11, difficulty: 'standard', lefty: false }).dives).toBe(false);
+  });
+
   it('dives when the player runs at a low shuttle in front that is out of reach', () => {
     const g = shortDrop();
     let saw = false;

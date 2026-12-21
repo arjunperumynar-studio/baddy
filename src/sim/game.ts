@@ -63,6 +63,8 @@ export const REACH = 1.4;
 export const EARLY = 1.5;
 /** How far a dive can take the player to a low shuttle, metres. */
 export const DIVE_REACH = 3.6;
+/** Dives are switched off for now (too strong); flip to bring them back. */
+export const DIVES_ENABLED = false;
 const DIVE_SPEED = 7.5;
 const DIVE_COST = 20;
 /** The feet stop this far short of the shuttle: the body lies out along the floor and the racket reaches it. */
@@ -374,6 +376,8 @@ export class Game {
 
   /** Could the local player dive for the incoming shuttle right now? */
   get canDive() { return this.canDiveSlot(this.you); }
+  /** Whether automatic dives are on in this match. */
+  dives = DIVES_ENABLED;
   canDiveSlot(slot: number) {
     const me = this.players[slot]!;
     return !!me.diveSpot && !me.diving && me.stamina >= DIVE_COST && this.t >= me.body.downUntil && this.mode === 'rally';
@@ -734,7 +738,7 @@ export class Game {
     const { pts } = predict(sh.p, sh.v, 2.5);
     // A dive reaches further but only for a low shuttle, and only if the player can get there in time.
     let dive: Ideal | null = null;
-    for (let i = 0; i < pts.length; i++) {
+    if (this.dives) for (let i = 0; i < pts.length; i++) {
       const q = pts[i]!;
       if (q.z * s < 0.2 || q.y < 0.05 || q.y > DIVE_MAX_H) continue;
       const d = hdist(q, P), ti = (i + 1) * DT;
