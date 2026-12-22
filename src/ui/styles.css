@@ -130,12 +130,13 @@ body.lefty #power { right: auto; left: max(16px, env(safe-area-inset-left)); }
 .icon-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .icon-btn:active { background: #3b2f4a14; }
 /* Home: one floating bar with How to play, Start game and Settings side by side. */
-.tile.home-bar { flex-direction: row; align-items: stretch; gap: 8px; padding: 10px; border-radius: 30px; }
-.home-bar .start { flex: 1; margin: 0; min-height: 64px; font-size: 24px; }
-.bar-btn { flex: none; width: 66px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-  border: 0; border-radius: 22px; background: #3b2f4a0d; color: var(--ink); padding: 6px 2px; }
-.bar-btn svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.bar-btn span { font-size: 10.5px; font-weight: 600; line-height: 1.1; color: var(--mute); text-align: center; }
+.tile.home-bar { flex-direction: row; align-items: stretch; gap: 6px; padding: 6px; border-radius: 24px; max-width: 340px; }
+.home-bar .start { flex: 1; margin: 0; min-height: 48px; font-size: 20px; gap: 9px; border-radius: 18px; }
+.home-bar .start svg { width: 14px; height: 16px; }
+.bar-btn { flex: none; width: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  border: 0; border-radius: 18px; background: #3b2f4a0d; color: var(--ink); padding: 4px 2px; }
+.bar-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.bar-btn span { font-size: 9.5px; font-weight: 600; line-height: 1.1; color: var(--mute); text-align: center; }
 .bar-btn:active { background: #3b2f4a1f; transform: scale(.96); }
 .topbar { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; margin: -8px -8px 0; }
 .topbar h2 { margin: 0; text-align: center; font-size: 22px; }
@@ -161,7 +162,7 @@ body.lefty #power { right: auto; left: max(16px, env(safe-area-inset-left)); }
 @media (orientation: landscape) {
   .tile { left: auto; right: max(22px, env(safe-area-inset-right)); top: max(18px, env(safe-area-inset-top)); bottom: max(18px, env(safe-area-inset-bottom));
     width: 360px; margin: 0; justify-content: center; }
-  .home-bar { top: auto; width: 400px; }
+  .tile.home-bar { top: auto; width: 340px; }
 }
 @media (orientation: landscape) and (max-height: 460px) {
   .tile { padding: 12px 14px; gap: 7px; width: 330px; }

@@ -59,16 +59,12 @@ const input = new Input($('touch'), {
 input.lefty = settings.lefty;
 
 // ------------------------------------------------------------------ menus
-type Lighting = 'soft' | 'normal' | 'bright';
-let lighting: Lighting = (() => {
-  const v = localStorage.getItem('shuttl.lights');
-  return v === 'normal' || v === 'bright' ? v : 'soft';
-})();
-scene.setLighting(lighting);
+// Court lighting is always Soft (the Normal and Bright options were removed).
+scene.setLighting('soft');
 function syncSeg() {
   for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
-    const k = seg.dataset.key as keyof Settings | 'lights' | 'look';
-    const cur = k === 'lights' ? lighting : k === 'look' ? STYLE : String(settings[k]);
+    const k = seg.dataset.key as keyof Settings | 'look';
+    const cur = k === 'look' ? STYLE : String(settings[k]);
     for (const b of seg.querySelectorAll<HTMLButtonElement>('button')) b.classList.toggle('on', cur === b.dataset.v);
   }
   document.body.className = settings.lefty ? 'lefty' : '';
@@ -86,7 +82,6 @@ for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
     if (k === 'format') { settings.format = v === 'doubles' ? 'doubles' : 'singles'; if (state === 'menu') game = attract(); }
     // The art style is a feature flag read at start-up, so switching it reloads with the new look.
     if (k === 'look') { if (v !== STYLE) { try { localStorage.setItem(STYLE_KEY, v); } catch { /* no storage */ } location.reload(); } return; }
-    if (k === 'lights') { lighting = v as Lighting; localStorage.setItem('shuttl.lights', v); scene.setLighting(lighting); }
     input.lefty = settings.lefty;
     save(); syncSeg();
   });
