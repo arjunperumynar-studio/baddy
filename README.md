@@ -83,9 +83,11 @@ drops in, the mark tips to its lean and "shuttl" rises. Tap to skip; reduced-mot
 
 The menu is the live attract-mode rally with one floating bottom bar: Help (How to play) on the left, Start game in
 the middle and Settings on the right. Settings opens on a page of its own (Mode, Game to, Opponent, Hand,
-Look), in the same floating tile, with a back arrow to the menu. The tiles lean with the pointer or the phone's
+Movement sensitivity, Look), in the same floating tile, with a back arrow to the menu. The tiles lean with the pointer or the phone's
 tilt. In the polished look the players' parts have rounded rims and thin, soft plum outlines. Tips show in a floating card at the bottom during play, and the `?` button opens How to
 play as a bottom sheet. Pinch zoom works on the menu and during the serve, and locks once a rally starts.
+Movement sensitivity (1 to 5, default 3) sets how far the thumb travels to reach full running speed; top speed
+and the dead zone are the same at every level (`readStick` in `src/ui/input.ts`).
 Early swings get 1.5 times the window of late ones (`EARLY` in `src/sim/game.ts`).
 Court lighting is always Soft (a lower renderer exposure); the Normal and Bright options were removed. Players point their free hand at a high shuttle coming to them and through overheads and smashes,
 for balance (`track` in `src/render/figure.ts`).
