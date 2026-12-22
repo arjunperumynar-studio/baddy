@@ -5,7 +5,7 @@ import { Scene } from './render/scene';
 import { Input } from './ui/input';
 import { buzz, sfx, unlockAudio } from './ui/audio';
 import { playSplash } from './ui/splash';
-import { STYLE, STYLE_KEY } from './render/style';
+import { STYLE, STYLE_KEY, VENUE, VENUE_KEY } from './render/style';
 
 playSplash();
 
@@ -63,8 +63,8 @@ input.lefty = settings.lefty;
 scene.setLighting('soft');
 function syncSeg() {
   for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
-    const k = seg.dataset.key as keyof Settings | 'look';
-    const cur = k === 'look' ? STYLE : String(settings[k]);
+    const k = seg.dataset.key as keyof Settings | 'look' | 'venue';
+    const cur = k === 'look' ? STYLE : k === 'venue' ? VENUE : String(settings[k]);
     for (const b of seg.querySelectorAll<HTMLButtonElement>('button')) b.classList.toggle('on', cur === b.dataset.v);
   }
   document.body.className = settings.lefty ? 'lefty' : '';
@@ -82,6 +82,8 @@ for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
     if (k === 'format') { settings.format = v === 'doubles' ? 'doubles' : 'singles'; if (state === 'menu') game = attract(); }
     // The art style is a feature flag read at start-up, so switching it reloads with the new look.
     if (k === 'look') { if (v !== STYLE) { try { localStorage.setItem(STYLE_KEY, v); } catch { /* no storage */ } location.reload(); } return; }
+    // So is the venue: the whole scene is built once.
+    if (k === 'venue') { if (v !== VENUE) { try { localStorage.setItem(VENUE_KEY, v); } catch { /* no storage */ } location.reload(); } return; }
     input.lefty = settings.lefty;
     save(); syncSeg();
   });

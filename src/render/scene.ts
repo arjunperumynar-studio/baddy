@@ -49,8 +49,8 @@ export class Scene {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.85;
-    this.scene.background = new THREE.Color(0xfbe6dc);
-    this.scene.fog = new THREE.Fog(0xfbe6dc, 34, 80);
+    this.scene.background = new THREE.Color(this.arena.sky);
+    this.scene.fog = new THREE.Fog(this.arena.sky, ...this.arena.fog);
     this.scene.add(this.arena.group, makeNet(0, 0));
     this.scene.add(...this.figs.map((f) => f.root));
 

@@ -25,6 +25,8 @@ Same setup as Crates and Tilecraft (Vite, `base: './'`, the build-time service w
 | `src/sim/game.ts` | `Game`: singles or doubles, serving and the doubles service order, rally point scoring to 11, 15 or 21 (win by 2, capped), the timing window and Perfect band, stamina, Rush meter, hit-stop, doubles formations and the AI. No rendering, so matches run headless in tests |
 | `src/sim/profile.ts` | Player profiles: stats (power, speed, stamina) and equipped gear, combined by `effectiveStats` |
 | `src/render/scene.ts` | Renders a match: camera (follows the shuttle a little, pinch or wheel zoom, landscape or portrait framing), shuttle with tumble on mishits, ribbon trail coloured by pace, and depth cues: shadow, drop line, expected-landing ring (lime in, coral out) and the reach ring |
+| `src/render/venues.ts`, `src/render/venueTextures.ts` | The four other venues (Glasshouse, Lantern night, Rooftop, Seaside pavilion) and their canvas textures: skies, tiles, decks, pavers, sand, sea, glass, leaves, awnings, facades |
+| `src/render/fans.ts` | The polished crowd: instanced chibi fans with knit tops, faces, six hair styles, props (fan flags, foam fingers, balloons, signs) and cheering arms |
 | `src/render/arena.ts` | The venue: a warehouse tournament hall with a show court, practice courts with players drilling, stands with an instanced crowd that cheers long rallies, ad boards, umpire's chair, trusses and lights |
 | `src/render/figure.ts` | Chibi players: the racket is aimed at the real contact point and turned through an overhead, forehand, backhand, underarm or diving stroke |
 | `src/render/textures.ts` | Court mats, concrete, maple planks, cladding, windows, boards, feathers, kit cloth, strings and net mesh, drawn on canvases at start-up |
@@ -87,7 +89,8 @@ Look), in the same floating tile, with a back arrow to the menu. The tiles lean 
 tilt. In the polished look the players' parts have rounded rims and thin, soft plum outlines. Tips show in a floating card at the bottom during play, and the `?` button opens How to
 play as a bottom sheet. Pinch zoom works on the menu and during the serve, and locks once a rally starts.
 Early swings get 1.5 times the window of late ones (`EARLY` in `src/sim/game.ts`).
-Court lighting is always Soft (a lower renderer exposure); the Normal and Bright options were removed. Players point their free hand at a high shuttle coming to them and through overheads and smashes,
+Venue (Settings) picks the hall, Glasshouse, Lanterns, Rooftop or Seaside; like Look it is read at start-up
+(`?venue=` or `localStorage` `shuttl.venue`, in `src/render/style.ts`) and reloads the page. Court lighting is always Soft (a lower renderer exposure); the Normal and Bright options were removed. Players point their free hand at a high shuttle coming to them and through overheads and smashes,
 for balance (`track` in `src/render/figure.ts`).
 
 Look (Polished by default, Classic) is a feature flag for the art style, kept in `localStorage` as `shuttl.look`

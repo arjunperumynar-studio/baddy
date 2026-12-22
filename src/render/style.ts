@@ -19,3 +19,22 @@ function read(): ArtStyle {
 
 export const STYLE: ArtStyle = read();
 export const polished = STYLE === 'polished';
+
+/**
+ * Where the match is played. 'hall' is the warehouse tournament hall; the others are the venues
+ * from the background mocks. Read once at start-up like the Look: ?venue=… in the URL, else the
+ * Venue setting. Changing it reloads the page.
+ */
+export const VENUES = ['hall', 'glasshouse', 'lantern', 'rooftop', 'seaside'] as const;
+export type Venue = typeof VENUES[number];
+export const VENUE_KEY = 'shuttl.venue';
+function readVenue(): Venue {
+  try {
+    const q = new URLSearchParams(location.search).get('venue');
+    if ((VENUES as readonly string[]).includes(q ?? '')) return q as Venue;
+    const v = localStorage.getItem(VENUE_KEY);
+    if ((VENUES as readonly string[]).includes(v ?? '')) return v as Venue;
+  } catch { /* no window or storage, as in tests */ }
+  return 'hall';
+}
+export const VENUE: Venue = readVenue();

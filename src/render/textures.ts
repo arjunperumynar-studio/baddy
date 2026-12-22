@@ -4,13 +4,13 @@ import { COURT } from '../sim/physics';
 import { CORK, FOLDS, SKIRT, SORBET } from '../ui/logo';
 import { polished } from './style';
 
-function canvas(w: number, h: number) {
+export function canvas(w: number, h: number) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   return { c, g: c.getContext('2d')! };
 }
 
-function tex(c: HTMLCanvasElement, repeat?: [number, number]) {
+export function tex(c: HTMLCanvasElement, repeat?: [number, number]) {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
@@ -202,10 +202,10 @@ export function brandTexture(slots: string[], bg: string, fg: string, w = 2048, 
   return t;
 }
 
-const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
+export const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 
 /** Fine speckle over a whole canvas, light and dark, so surfaces read as cloth or matting. */
-function grain(g: CanvasRenderingContext2D, w: number, h: number, n: number, a = 0.05, size = 2) {
+export function grain(g: CanvasRenderingContext2D, w: number, h: number, n: number, a = 0.05, size = 2) {
   for (let i = 0; i < n; i++) {
     g.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '59,47,74'},${a})`;
     g.fillRect(Math.random() * w, Math.random() * h, size, size);

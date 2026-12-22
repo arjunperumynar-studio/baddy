@@ -7,10 +7,13 @@ import * as THREE from 'three';
 import { COURT } from '../sim/physics';
 import { Figure, type Look, type Pose } from './figure';
 import { MAT_L, MAT_W, brandTexture, concreteTexture, courtTexture, netTexture, plankTexture, wallTexture, windowTexture } from './textures';
-import { polished } from './style';
+import { VENUE, polished } from './style';
+import { Fans, type Seat } from './fans';
+import { glasshouse, lantern, rooftop, seaside, type StandOpts, type VenueBuild } from './venues';
 
 const HALL = { x: 30, zBack: -30, zFront: 24, h: 14 };
 const SIDE_X = [-19, -9.6, 9.6, 19];
+const HALL_STANDS: StandOpts = { rows: 9, w: 15, z0: -MAT_L / 2 - 2.2, depth: 0.85, rise: 0.48, colors: [0xf4d6cb, 0xe8beb1], rail: 0xd9b6ab };
 
 const LOOKS: Look[] = [
   { shirt: 0xfffaf5, shorts: 0x3b2f4a, skin: 0xe8b48f, hair: 0x2a1d14, shoes: 0xffffff, trim: 0xffb3a7 },
@@ -23,13 +26,28 @@ const LOOKS: Look[] = [
 
 export class Arena {
   group = new THREE.Group();
-  private crowd!: { body: THREE.InstancedMesh; head: THREE.InstancedMesh; seats: { x: number; y: number; z: number; ph: number }[] };
+  private crowd: { body: THREE.InstancedMesh; head: THREE.InstancedMesh; seats: Seat[] } | null = null;
+  private fans: Fans | null = null;
+  private venue: VenueBuild | null = null;
+  /** Background and fog colour for the scene, and the fog's near and far distances. */
+  sky = 0xfbe6dc;
+  fog: [number, number] = [34, 80];
   private extras: { fig: Figure; pose: Pose; facing: number; period: number; off: number }[] = [];
   private excite = 0;
   private m4 = new THREE.Matrix4();
 
   constructor() {
     const g = this.group;
+    const build = { glasshouse, lantern, rooftop, seaside }[VENUE as 'glasshouse'];
+    if (build) {
+      this.venue = build(g);
+      this.sky = this.venue.sky; this.fog = this.venue.fog;
+      this.showCourt();
+      this.boards(false);
+      this.stands(this.venue.stands);
+      this.umpire();
+      return;
+    }
     // Floor, walls, roof.
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(HALL.x * 2, HALL.zFront - HALL.zBack), new THREE.MeshLambertMaterial({ map: polished ? plankTexture() : concreteTexture() }));
     floor.rotation.x = -Math.PI / 2;
@@ -52,9 +70,7 @@ export class Arena {
     this.trusses();
 
     // Courts: the show court, then practice courts either side.
-    const show = new THREE.Mesh(new THREE.PlaneGeometry(MAT_W, MAT_L), new THREE.MeshLambertMaterial({ map: courtTexture('#8fd0b9', '#79bfa6', '#ffffff', '#ffb3a7') }));
-    show.rotation.x = -Math.PI / 2; show.position.y = 0.01;
-    g.add(show);
+    this.showCourt();
     const practice = new THREE.MeshLambertMaterial({ map: courtTexture('#c9b8f2', '#b6a3e8') });
     for (const x of SIDE_X) {
       for (const z of [0]) {
@@ -75,10 +91,16 @@ export class Arena {
       }
     });
 
-    this.boards();
-    this.stands();
+    this.boards(true);
+    this.stands(HALL_STANDS);
     this.umpire();
     this.lights();
+  }
+
+  private showCourt() {
+    const show = new THREE.Mesh(new THREE.PlaneGeometry(MAT_W, MAT_L), new THREE.MeshLambertMaterial({ map: courtTexture('#8fd0b9', '#79bfa6', '#ffffff', '#ffb3a7') }));
+    show.rotation.x = -Math.PI / 2; show.position.y = 0.01;
+    this.group.add(show);
   }
 
   /** The crowd jumps when a rally ends; size is the rally length. */
@@ -96,7 +118,10 @@ export class Arena {
       e.fig.pose(e.pose, t, e.facing, dt);
     }
     this.excite = Math.max(0, this.excite - dt * 0.35);
+    this.venue?.update?.(t, this.excite);
+    if (this.fans) this.fans.update(t, this.excite);
     const c = this.crowd;
+    if (!c) return;
     for (let i = 0; i < c.seats.length; i++) {
       const s = c.seats[i]!;
       const bob = Math.max(0, Math.sin(t * 9 + s.ph)) * this.excite * 0.35 + Math.sin(t * 1.5 + s.ph) * 0.015;
@@ -137,7 +162,7 @@ export class Arena {
     this.group.add(im);
   }
 
-  private boards() {
+  private boards(hall: boolean) {
     const g = this.group;
     const ad = brandTexture(['@', 'Open 2026', '@'], '#fffaf5', '#3b2f4a', 2048, 128, '#b8a4f0');
     const ad2 = brandTexture(['@', 'Rally on', '@'], '#ffb3a7', '#3b2f4a', 2048, 128, undefined, { skirt: '#fffaf5', cork: '#8f76de' });
@@ -148,6 +173,7 @@ export class Arena {
     mk(ad, 12, 0.9, 0, -MAT_L / 2 - 0.6, 0);
     mk(ad2, 12, 0.9, 0, MAT_L / 2 + 0.6, Math.PI);
     for (const sx of [-1, 1]) mk(sx < 0 ? ad2 : ad, MAT_L - 1, 0.6, sx * (MAT_W / 2 + 0.5), 0, sx * Math.PI / 2 * -1);
+    if (!hall) return;
     // A long banner on the back wall.
     const banner = new THREE.Mesh(new THREE.PlaneGeometry(24, 3), new THREE.MeshBasicMaterial({ map: brandTexture(['*', '@', 'Open', '*'], '#fffaf5', '#3b2f4a', 2048, 256, '#ffb3a7') }));
     banner.position.set(0, 9.4, HALL.zBack + 0.05);
@@ -159,36 +185,42 @@ export class Arena {
     }
   }
 
-  private stands() {
+  private stands(o: StandOpts) {
     const g = this.group;
-    const rows = 9, z0 = -MAT_L / 2 - 2.2, depth = 0.85, rise = 0.48, w = 15;
-    const stepMat = new THREE.MeshLambertMaterial({ color: 0xf4d6cb });
-    const edgeMat = new THREE.MeshLambertMaterial({ color: 0xe8beb1 });
-    const seats: { x: number; y: number; z: number; ph: number }[] = [];
+    const { rows, z0, depth, rise, w } = o;
+    const stepMat = new THREE.MeshLambertMaterial({ color: o.colors[0] });
+    const edgeMat = new THREE.MeshLambertMaterial({ color: o.colors[1] });
+    const seats: Seat[] = [];
+    const gap = polished ? 0.62 : 0.58;
     for (let r = 0; r < rows; r++) {
       const step = new THREE.Mesh(new THREE.BoxGeometry(w, rise * (r + 1), depth), r % 2 ? stepMat : edgeMat);
       step.position.set(0, (rise * (r + 1)) / 2, z0 - r * depth);
       g.add(step);
-      for (let x = -w / 2 + 0.4; x < w / 2 - 0.3; x += 0.58) {
+      for (let x = -w / 2 + 0.4; x < w / 2 - 0.3; x += gap) {
         if (Math.random() < 0.14) continue;
         seats.push({ x: x + (Math.random() - 0.5) * 0.1, y: rise * (r + 1), z: z0 - r * depth - 0.1, ph: Math.random() * 6.28 });
       }
     }
-    const n = seats.length;
-    const body = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.19, 0.22, 0.62, 7), new THREE.MeshLambertMaterial(), n);
-    const head = new THREE.InstancedMesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshLambertMaterial(), n);
-    const shirts = [0xffb3a7, 0xb8a4f0, 0xa8d8c8, 0xfffaf5, 0xffcf6e, 0x7fc8f8, 0xf7a99b, 0xe8735f, 0x8f76de, 0x3b2f4a];
-    const skins = [0xf1c7a1, 0xe8b48f, 0xc68a63, 0xa86f4c, 0x8d5a3b, 0xf3d2b5];
-    const col = new THREE.Color();
-    for (let i = 0; i < n; i++) {
-      body.setColorAt(i, col.setHex(shirts[Math.floor(Math.random() * shirts.length)]!));
-      head.setColorAt(i, col.setHex(skins[Math.floor(Math.random() * skins.length)]!));
+    if (polished) {
+      this.fans = new Fans(seats);
+      g.add(this.fans.group);
+    } else {
+      const n = seats.length;
+      const body = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.19, 0.22, 0.62, 7), new THREE.MeshLambertMaterial(), n);
+      const head = new THREE.InstancedMesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshLambertMaterial(), n);
+      const shirts = [0xffb3a7, 0xb8a4f0, 0xa8d8c8, 0xfffaf5, 0xffcf6e, 0x7fc8f8, 0xf7a99b, 0xe8735f, 0x8f76de, 0x3b2f4a];
+      const skins = [0xf1c7a1, 0xe8b48f, 0xc68a63, 0xa86f4c, 0x8d5a3b, 0xf3d2b5];
+      const col = new THREE.Color();
+      for (let i = 0; i < n; i++) {
+        body.setColorAt(i, col.setHex(shirts[Math.floor(Math.random() * shirts.length)]!));
+        head.setColorAt(i, col.setHex(skins[Math.floor(Math.random() * skins.length)]!));
+      }
+      g.add(body, head);
+      this.crowd = { body, head, seats };
     }
-    g.add(body, head);
-    this.crowd = { body, head, seats };
     // Stairs to the stands at each end.
     for (const x of [-w / 2 - 0.6, w / 2 + 0.6]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1, rows * depth + 0.4), new THREE.MeshLambertMaterial({ color: 0xd9b6ab }));
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1, rows * depth + 0.4), new THREE.MeshLambertMaterial({ color: o.rail }));
       rail.position.set(x, rows * rise * 0.5 + 0.5, z0 - (rows * depth) / 2);
       rail.rotation.x = Math.atan2(rows * rise, rows * depth);
       g.add(rail);
