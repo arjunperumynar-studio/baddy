@@ -5,6 +5,27 @@
  */
 import { readSwipe, type Stroke, type Swipe } from '../sim/shots';
 
+/** Movement sensitivity, 1 (gentle) to 5 (twitchy). 3 is the default. */
+export type Sensitivity = 1 | 2 | 3 | 4 | 5;
+export const DEFAULT_SENSITIVITY: Sensitivity = 3;
+export const isSensitivity = (v: unknown): v is Sensitivity => v === 1 || v === 2 || v === 3 || v === 4 || v === 5;
+
+/** Thumb travel to full speed at each level, as a share of the screen's short side. */
+const STICK_RADIUS: Record<Sensitivity, number> = { 1: 0.176, 2: 0.138, 3: 0.11, 4: 0.086, 5: 0.066 };
+/** Dead zone, same units. The same size at every level, so a resting thumb never drifts. */
+const DEAD_ZONE = 0.0132;
+
+/** Joystick radius in pixels. `unit` is the screen's short side. */
+export const stickRadius = (level: Sensitivity, unit: number) => STICK_RADIUS[level] * unit;
+
+/** Turn a thumb drag (pixels) into a run direction of length 0..1. Top speed is the same at every level. */
+export function readStick(dx: number, dy: number, level: Sensitivity, unit: number): { x: number; y: number } {
+  const d = Math.hypot(dx, dy);
+  if (d < DEAD_ZONE * unit) return { x: 0, y: 0 };
+  const r = Math.max(d, stickRadius(level, unit));
+  return { x: dx / r, y: dy / r };
+}
+
 export interface InputHandlers {
   move(x: number, z: number): void;
   dash(): void;
@@ -18,6 +39,7 @@ export interface InputHandlers {
 
 export class Input {
   lefty = false;
+  sensitivity: Sensitivity = DEFAULT_SENSITIVITY;
   joy: { cx: number; cy: number; x: number; y: number } | null = null;
   stroke: Stroke[] | null = null;
   private joyId: number | null = null;
@@ -88,13 +110,8 @@ export class Input {
     }
     if (e.pointerId === this.joyId && this.joy) {
       this.joy.x = e.clientX; this.joy.y = e.clientY;
-      const R = this.unit() * 0.11;
-      let dx = (this.joy.x - this.joy.cx) / R, dy = (this.joy.y - this.joy.cy) / R;
-      const len = Math.hypot(dx, dy);
-      if (len > 1) { dx /= len; dy /= len; }
-      // A small dead zone so a resting thumb doesn't drift.
-      if (len < 0.12) { dx = 0; dy = 0; }
-      this.h.move(dx, dy);
+      const m = readStick(this.joy.x - this.joy.cx, this.joy.y - this.joy.cy, this.sensitivity, this.unit());
+      this.h.move(m.x, m.y);
     } else if (e.pointerId === this.swipeId && this.stroke) {
       this.stroke.push({ t: performance.now(), x: e.clientX, y: e.clientY });
       if (this.stroke.length > 60) this.stroke.splice(1, 1);

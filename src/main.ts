@@ -2,7 +2,7 @@ import './ui/styles.css';
 import { EARLY, Game, type Settings, type SwingRead } from './sim/game';
 import { SHOTS, type Swipe } from './sim/shots';
 import { Scene } from './render/scene';
-import { Input } from './ui/input';
+import { DEFAULT_SENSITIVITY, Input, isSensitivity, stickRadius, type Sensitivity } from './ui/input';
 import { buzz, sfx, unlockAudio } from './ui/audio';
 import { playSplash } from './ui/splash';
 import { STYLE, STYLE_KEY } from './render/style';
@@ -14,14 +14,18 @@ registerServiceWorker();
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const KEY = 'baddy.settings.v1';
 
-function loadSettings(): Settings {
-  const d: Settings = { points: 11, difficulty: 'standard', lefty: false, format: 'singles' };
+/** The match settings plus the ones only this device's controls need. */
+type AppSettings = Settings & { sensitivity: Sensitivity };
+
+function loadSettings(): AppSettings {
+  const d: AppSettings = { points: 11, difficulty: 'standard', lefty: false, format: 'singles', sensitivity: DEFAULT_SENSITIVITY };
   try {
-    const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
+    const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<AppSettings>;
     if (s.points === 11 || s.points === 15 || s.points === 21) d.points = s.points;
     if (s.difficulty === 'casual' || s.difficulty === 'standard' || s.difficulty === 'pro') d.difficulty = s.difficulty;
     if (typeof s.lefty === 'boolean') d.lefty = s.lefty;
     if (s.format === 'singles' || s.format === 'doubles') d.format = s.format;
+    if (isSensitivity(s.sensitivity)) d.sensitivity = s.sensitivity;
   } catch { /* no storage */ }
   return d;
 }
@@ -57,13 +61,14 @@ const input = new Input($('touch'), {
   },
 });
 input.lefty = settings.lefty;
+input.sensitivity = settings.sensitivity;
 
 // ------------------------------------------------------------------ menus
 // Court lighting is always Soft (the Normal and Bright options were removed).
 scene.setLighting('soft');
 function syncSeg() {
   for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
-    const k = seg.dataset.key as keyof Settings | 'look';
+    const k = seg.dataset.key as keyof AppSettings | 'look';
     const cur = k === 'look' ? STYLE : String(settings[k]);
     for (const b of seg.querySelectorAll<HTMLButtonElement>('button')) b.classList.toggle('on', cur === b.dataset.v);
   }
@@ -80,9 +85,11 @@ for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
     if (k === 'difficulty') settings.difficulty = v as Settings['difficulty'];
     if (k === 'lefty') settings.lefty = v === 'true';
     if (k === 'format') { settings.format = v === 'doubles' ? 'doubles' : 'singles'; if (state === 'menu') game = attract(); }
+    if (k === 'sensitivity') { const n = Number(v); if (isSensitivity(n)) settings.sensitivity = n; }
     // The art style is a feature flag read at start-up, so switching it reloads with the new look.
     if (k === 'look') { if (v !== STYLE) { try { localStorage.setItem(STYLE_KEY, v); } catch { /* no storage */ } location.reload(); } return; }
     input.lefty = settings.lefty;
+    input.sensitivity = settings.sensitivity;
     save(); syncSeg();
   });
 }
@@ -301,7 +308,7 @@ function drawOverlay(w: number, h: number) {
   // Joystick ring, only while the thumb is down.
   const j = input.joy;
   if (j) {
-    const R = Math.min(w, h) * 0.11;
+    const R = stickRadius(input.sensitivity, Math.min(w, h));
     ctx.strokeStyle = '#3b2f4a55'; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(j.cx, j.cy, R, 0, Math.PI * 2); ctx.stroke();
     let dx = j.x - j.cx, dy = j.y - j.cy;
