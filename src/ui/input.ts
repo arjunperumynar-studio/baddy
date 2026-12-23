@@ -33,8 +33,6 @@ export interface InputHandlers {
   swipe(s: Swipe, ageMs: number): void;
   /** The swipe so far, for the landing preview; null when the finger lifts. */
   drafting(s: Swipe | null): void;
-  /** Pinch or wheel: multiply the camera distance by this. */
-  zoom(factor: number): void;
 }
 
 export class Input {
@@ -47,15 +45,12 @@ export class Input {
   private swingStart = 0;
   private lastTap = 0;
   private keys = new Set<string>();
-  private down0 = new Map<number, { x: number; y: number; sx: number; sy: number; t: number }>();
-  private pinch: { a: number; b: number; d: number } | null = null;
 
   constructor(private el: HTMLElement, private h: InputHandlers) {
     el.addEventListener('pointerdown', (e) => this.down(e));
     el.addEventListener('pointermove', (e) => this.moveEv(e));
     el.addEventListener('pointerup', (e) => this.up(e));
     el.addEventListener('pointercancel', (e) => this.up(e, true));
-    el.addEventListener('wheel', (e) => { e.preventDefault(); this.h.zoom(e.deltaY > 0 ? 1.06 : 1 / 1.06); }, { passive: false });
     window.addEventListener('keydown', (e) => { this.keys.add(e.key.toLowerCase()); this.keyMove(); });
     window.addEventListener('keyup', (e) => { this.keys.delete(e.key.toLowerCase()); this.keyMove(); });
     window.addEventListener('blur', () => { this.keys.clear(); this.keyMove(); });
@@ -67,20 +62,6 @@ export class Input {
   private down(e: PointerEvent) {
     e.preventDefault();
     this.el.setPointerCapture?.(e.pointerId);
-    const now = performance.now();
-    // Two fingers landing together, before either has moved, is a pinch to zoom, not play.
-    if (this.down0.size === 1) {
-      const [id, first] = [...this.down0][0]!;
-      const still = Math.hypot(first.x - first.sx, first.y - first.sy) < 12;
-      if (now - first.t < 220 && still) {
-        this.down0.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: now });
-        this.joyId = null; this.joy = null; this.h.move(0, 0);
-        this.swipeId = null; this.stroke = null; this.h.drafting(null);
-        this.pinch = { a: id, b: e.pointerId, d: Math.hypot(e.clientX - first.x, e.clientY - first.y) };
-        return;
-      }
-    }
-    this.down0.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: now });
     if (this.isMoveSide(e.clientX)) {
       if (this.joyId !== null) return;
       const now = performance.now();
@@ -97,17 +78,6 @@ export class Input {
   }
 
   private moveEv(e: PointerEvent) {
-    const d0 = this.down0.get(e.pointerId);
-    if (d0) { d0.x = e.clientX; d0.y = e.clientY; }
-    if (this.pinch) {
-      const a = this.down0.get(this.pinch.a), b = this.down0.get(this.pinch.b);
-      if (a && b) {
-        const d = Math.hypot(a.x - b.x, a.y - b.y);
-        if (d > 10 && this.pinch.d > 10) this.h.zoom(this.pinch.d / d);
-        this.pinch.d = d;
-      }
-      return;
-    }
     if (e.pointerId === this.joyId && this.joy) {
       this.joy.x = e.clientX; this.joy.y = e.clientY;
       const m = readStick(this.joy.x - this.joy.cx, this.joy.y - this.joy.cy, this.sensitivity, this.unit());
@@ -123,11 +93,6 @@ export class Input {
   }
 
   private up(e: PointerEvent, cancel = false) {
-    this.down0.delete(e.pointerId);
-    if (this.pinch) {
-      if (e.pointerId === this.pinch.a || e.pointerId === this.pinch.b) this.pinch = null;
-      return;
-    }
     if (e.pointerId === this.joyId) {
       this.joyId = null; this.joy = null; this.h.move(0, 0);
     } else if (e.pointerId === this.swipeId && this.stroke) {

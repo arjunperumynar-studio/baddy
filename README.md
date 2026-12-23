@@ -24,7 +24,7 @@ Same setup as Crates and Tilecraft (Vite, `base: './'`, the build-time service w
 | `src/sim/shots.ts` | The shot table (clear, lift, drop, smash, jump smash, net kill, drive, net shot, block, serves), `readSwipe` and `shotFor` (contact height decides which shots are allowed) |
 | `src/sim/game.ts` | `Game`: singles or doubles, serving and the doubles service order, rally point scoring to 11, 15 or 21 (win by 2, capped), the timing window and Perfect band, stamina, Rush meter, hit-stop, doubles formations and the AI. No rendering, so matches run headless in tests |
 | `src/sim/profile.ts` | Player profiles: stats (power, speed, stamina) and equipped gear, combined by `effectiveStats` |
-| `src/render/scene.ts` | Renders a match: camera (follows the shuttle a little, pinch or wheel zoom, landscape or portrait framing), shuttle with tumble on mishits, ribbon trail coloured by pace, and depth cues: shadow, drop line, expected-landing ring (lime in, coral out) and the reach ring |
+| `src/render/scene.ts` | Renders a match: camera (follows the shuttle a little, zoom from Settings, landscape or portrait framing), shuttle with tumble on mishits, ribbon trail coloured by pace, and depth cues: shadow, drop line, expected-landing ring (lime in, coral out) and the reach ring |
 | `src/render/venues.ts`, `src/render/venueTextures.ts` | The four other venues (Glasshouse, Lantern night, Rooftop, Seaside pavilion) and their canvas textures: skies, tiles, decks, pavers, sand, sea, glass, leaves, awnings, facades |
 | `src/render/fans.ts` | The polished crowd: instanced chibi fans with knit tops, faces, six hair styles, props (fan flags, foam fingers, balloons, signs) and cheering arms |
 | `src/render/arena.ts` | The venue: a warehouse tournament hall with a show court, practice courts with players drilling, stands with an instanced crowd that cheers long rallies, ad boards, umpire's chair, trusses and lights |
@@ -32,6 +32,8 @@ Same setup as Crates and Tilecraft (Vite, `base: './'`, the build-time service w
 | `src/render/textures.ts` | Court mats, concrete, maple planks, cladding, windows, boards, feathers, kit cloth, strings and net mesh, drawn on canvases at start-up |
 | `src/render/style.ts` | The art-style feature flag: Polished (default) or Classic |
 | `src/ui/input.ts` | Split-screen touch: floating joystick, double-tap dash, swipe capture. WASD or arrows on a keyboard |
+| `src/ui/audio.ts` | Synthesised sounds: racket hits are plucked strings whose pitch follows the timing (`hitPitch`), landing, crowd; and the haptic buzz |
+| `src/ui/zoom.ts` | The Zoom setting: 60% to 160%, 100% by default |
 | `src/main.ts` | Menus, HUD, the timing ring, the power and timing readout, game loop and service worker registration |
 
 ## Players, doubles and PvP
@@ -85,9 +87,14 @@ drops in, the mark tips to its lean and "shuttl" rises. Tap to skip; reduced-mot
 
 The menu is the live attract-mode rally with one floating bottom bar: Help (How to play) on the left, Start game in
 the middle and Settings on the right. Settings opens on a page of its own (Mode, Game to, Opponent, Hand,
-Movement sensitivity, Look), in the same floating tile, with a back arrow to the menu. The tiles lean with the pointer or the phone's
+Movement sensitivity, Auto-return to centre, Zoom, Haptic feedback, Venue, Look), in the same floating tile, with a back arrow to the menu. The tiles lean with the pointer or the phone's
 tilt. In the polished look the players' parts have rounded rims and thin, soft plum outlines. Tips show in a floating card at the bottom during play, and the `?` button opens How to
-play as a bottom sheet. Pinch zoom works on the menu and during the serve, and locks once a rally starts.
+play as a bottom sheet. Zoom is a percentage in Settings (tap the number to reset to 100%); there is no pinch or wheel zoom.
+Auto-return to centre (off by default) walks the player back to base after their shot; off, they only move when told
+to (`autoCentre` in `src/sim/game.ts`). The double-tap dash works either way.
+Your hits ring higher the better they are timed: mishit 185 Hz, then 330 to 880 Hz, Perfect 1320 Hz. Other players'
+hits play one quieter middle note. A Perfect smash gives the screen a slight shake (not with reduced motion on).
+Haptic feedback (on by default) uses `navigator.vibrate`, which Safari on iPhone lacks; the row says so there.
 Movement sensitivity (1 to 5, default 3) sets how far the thumb travels to reach full running speed; top speed
 and the dead zone are the same at every level (`readStick` in `src/ui/input.ts`).
 Early swings get 1.5 times the window of late ones (`EARLY` in `src/sim/game.ts`).

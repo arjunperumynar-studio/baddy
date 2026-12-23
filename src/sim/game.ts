@@ -21,6 +21,8 @@ export interface Settings {
   points: 11 | 15 | 21;
   difficulty: Difficulty;
   lefty: boolean;
+  /** Players driven by a person walk back to the centre by themselves after their shot. Off, they only move when told to. */
+  autoCentre?: boolean;
   /** Singles (1 v 1) or doubles (2 v 2). Defaults to singles. */
   format?: Format;
   /**
@@ -790,8 +792,8 @@ export class Game {
         } else if (this.mode !== 'serve' && (pl.move.x || pl.move.z)) {
           // The joystick is from the player's own view: the far team runs the other way round.
           tx = pl.move.x * sp * s; tz = pl.move.z * sp * s; pl.dashing = false;
-        } else if (pl.dashing || (this.mode === 'rally' && this.sh.lastHitter === pl.team)) {
-          // Drift back to base after a shot; a dash gets there fast.
+        } else if (pl.dashing || (this.settings.autoCentre && this.mode === 'rally' && this.sh.lastHitter === pl.team)) {
+          // Drift back to base after a shot, if that setting is on; a dash gets there fast.
           const h = this.format === 'doubles' ? this.home(pl) : { x: P.x * 0.1, z: s * BASE_Z };
           const dx = h.x - P.x, dz = h.z - P.z, d = Math.hypot(dx, dz);
           const v = pl.dashing ? 9 : 2;
