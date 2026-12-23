@@ -3,7 +3,8 @@ import { EARLY, Game, type Settings, type SwingRead } from './sim/game';
 import { SHOTS, type Swipe } from './sim/shots';
 import { Scene } from './render/scene';
 import { DEFAULT_SENSITIVITY, Input, isSensitivity, stickRadius, type Sensitivity } from './ui/input';
-import { buzz, sfx, unlockAudio } from './ui/audio';
+import { buzz, canBuzz, haptics, sfx, unlockAudio } from './ui/audio';
+import { DEFAULT_ZOOM, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, cleanZoom, zoomDistance } from './ui/zoom';
 import { playSplash } from './ui/splash';
 import { STYLE, STYLE_KEY, VENUE, VENUE_KEY } from './render/style';
 
@@ -15,10 +16,10 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const KEY = 'baddy.settings.v1';
 
 /** The match settings plus the ones only this device's controls need. */
-type AppSettings = Settings & { sensitivity: Sensitivity };
+type AppSettings = Settings & { sensitivity: Sensitivity; autoCentre: boolean; haptics: boolean; zoom: number };
 
 function loadSettings(): AppSettings {
-  const d: AppSettings = { points: 11, difficulty: 'standard', lefty: false, format: 'singles', sensitivity: DEFAULT_SENSITIVITY };
+  const d: AppSettings = { points: 11, difficulty: 'standard', lefty: false, format: 'singles', sensitivity: DEFAULT_SENSITIVITY, autoCentre: false, haptics: true, zoom: DEFAULT_ZOOM };
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<AppSettings>;
     if (s.points === 11 || s.points === 15 || s.points === 21) d.points = s.points;
@@ -26,6 +27,9 @@ function loadSettings(): AppSettings {
     if (typeof s.lefty === 'boolean') d.lefty = s.lefty;
     if (s.format === 'singles' || s.format === 'doubles') d.format = s.format;
     if (isSensitivity(s.sensitivity)) d.sensitivity = s.sensitivity;
+    if (typeof s.autoCentre === 'boolean') d.autoCentre = s.autoCentre;
+    if (typeof s.haptics === 'boolean') d.haptics = s.haptics;
+    d.zoom = cleanZoom(s.zoom);
   } catch { /* no storage */ }
   return d;
 }
@@ -33,8 +37,6 @@ const settings = loadSettings();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* no storage */ } };
 
 const scene = new Scene($<HTMLCanvasElement>('gl'));
-try { scene.zoom = Math.min(1.6, Math.max(0.6, Number(localStorage.getItem('baddy.zoom')) || 1)); } catch { /* no storage */ }
-let zoomSave = 0;
 const fx = $<HTMLCanvasElement>('fx');
 const ctx = fx.getContext('2d')!;
 let game: Game = attract();
@@ -52,16 +54,15 @@ const input = new Input($('touch'), {
   dash: () => game.dash(),
   swipe: (s, age) => { if (state === 'play') game.swing(s, age); },
   drafting: (s) => { draft = s; },
-  zoom: (f) => {
-    // Zoom is free on the menu and while a point is being served, then locks for the rally.
-    if ((state === 'play' && game.mode !== 'serve') || state === 'paused' || state === 'result') return;
-    scene.zoom = Math.min(1.6, Math.max(0.6, scene.zoom * f));
-    clearTimeout(zoomSave);
-    zoomSave = window.setTimeout(() => { try { localStorage.setItem('baddy.zoom', String(scene.zoom)); } catch { /* no storage */ } }, 400);
-  },
 });
-input.lefty = settings.lefty;
-input.sensitivity = settings.sensitivity;
+/** Pass the settings that act outside the match on to the parts that use them. */
+function applySettings() {
+  input.lefty = settings.lefty;
+  input.sensitivity = settings.sensitivity;
+  haptics.on = settings.haptics;
+  scene.zoom = zoomDistance(settings.zoom);
+}
+applySettings();
 
 // ------------------------------------------------------------------ menus
 // Court lighting is always Soft (the Normal and Bright options were removed).
@@ -72,6 +73,9 @@ function syncSeg() {
     const cur = k === 'look' ? STYLE : k === 'venue' ? VENUE : String(settings[k]);
     for (const b of seg.querySelectorAll<HTMLButtonElement>('button')) b.classList.toggle('on', cur === b.dataset.v);
   }
+  $('zoomPct').textContent = `${settings.zoom}%`;
+  $<HTMLButtonElement>('zoomOut').disabled = settings.zoom <= ZOOM_MIN;
+  $<HTMLButtonElement>('zoomIn').disabled = settings.zoom >= ZOOM_MAX;
   document.body.className = settings.lefty ? 'lefty' : '';
   document.querySelectorAll('.side-move').forEach((e) => (e.textContent = settings.lefty ? 'right' : 'left'));
   document.querySelectorAll('.side-hit').forEach((e) => (e.textContent = settings.lefty ? 'left' : 'right'));
@@ -90,10 +94,18 @@ for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
     if (k === 'look') { if (v !== STYLE) { try { localStorage.setItem(STYLE_KEY, v); } catch { /* no storage */ } location.reload(); } return; }
     // So is the venue: the whole scene is built once.
     if (k === 'venue') { if (v !== VENUE) { try { localStorage.setItem(VENUE_KEY, v); } catch { /* no storage */ } location.reload(); } return; }
-    input.lefty = settings.lefty;
-    input.sensitivity = settings.sensitivity;
+    if (k === 'autoCentre') settings.autoCentre = v === 'true';
+    if (k === 'haptics') settings.haptics = v === 'true';
+    if (k === 'zoom') settings.zoom = v === 'reset' ? DEFAULT_ZOOM : cleanZoom(settings.zoom + Number(v) * ZOOM_STEP);
+    applySettings();
+    if (k === 'haptics') buzz(20);
     save(); syncSeg();
   });
+}
+// Safari on iPhone has no vibration for web pages, so say so instead of offering a dead switch.
+if (!canBuzz()) {
+  $('hapticsSeg').hidden = true;
+  $('hapticsNone').hidden = false;
 }
 syncSeg();
 
@@ -165,13 +177,11 @@ function tip(g: Game) {
   if (g.mode === 'serve' && g.serverSlot === g.you) {
     key = 'serve'; text = doubles
       ? `Your serve: swipe up on the ${side}. Short is the doubles serve; a long one must land before the inner back line.`
-      : `Your serve: swipe up on the ${side}. Long for deep, short for short. Pinch to zoom now; it locks once the rally starts.`;
+      : `Your serve: swipe up on the ${side}. Long for deep, short for short.`;
   } else if (doubles && g.mode === 'serve' && g.receiverSlot !== g.you && g.server !== g.me.team) {
     key = 'dreceive'; text = 'Your partner receives this serve. Only the player diagonal to the server may return it.';
   } else if (doubles && g.mode === 'serve' && g.server === g.me.team) {
     key = 'dpartner'; text = 'Your partner serves this point. Get ready in your court.';
-  } else if (g.mode === 'serve') {
-    key = 'zoom'; text = 'Pinch to zoom while the serve is set up. The view locks once the rally starts.';
   } else if (g.canDive) {
     key = 'dive'; text = 'Out of reach? Keep running at it or swipe, and you\'ll dive for it. A long swipe lifts it deep, a short one drops it at the net.';
   } else if (g.rally <= 2 && g.mode === 'rally' && g.sh.lastHitter === 'a') {
@@ -186,20 +196,25 @@ function tip(g: Game) {
   if (key && !retired) { $('hintText').textContent = text; el.classList.remove('off'); } else el.classList.add('off');
 }
 
+/** The system's reduced-motion setting: no screen shake. */
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
 function handleEvents() {
   for (const e of game.events.splice(0)) {
     if (state !== 'play') continue;
     switch (e.type) {
       case 'hit': {
         const shot = SHOTS[e.shot];
-        sfx.hit(shot.pace, e.perfect);
-        if (shot.pace === 'smash') scene.kick(e.rush ? 0.35 : 0.18);
-        if (e.slot === game.you) {
+        const mine = e.slot === game.you, smash = shot.pace === 'smash';
+        sfx.hit(shot.pace, e, mine);
+        if (mine) {
+          // Only a perfectly timed smash (or a Rush one) shakes the screen, and only a little.
+          if (shot.overhead && smash && (e.perfect || e.rush) && !calm.matches) scene.kick(e.rush ? 0.35 : 0.24);
           if (e.rush) callout('RUSH!', 'perfect');
           else if (e.shot === 'dive') callout('Dive!', 'good');
           else if (e.mishit) callout('Mishit!', 'bad');
           else if (e.perfect) callout('Perfect', 'perfect');
-          buzz(shot.pace === 'smash' ? 30 : e.perfect ? 12 : 6);
+          buzz(e.mishit ? [8, 30, 8] : smash ? (e.perfect ? 40 : 25) : e.perfect ? 15 : 8);
         }
         if (game.rally === 20) sfx.crowd(20);
         break;

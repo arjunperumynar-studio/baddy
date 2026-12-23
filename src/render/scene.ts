@@ -16,7 +16,7 @@ export class Scene {
   camera = new THREE.PerspectiveCamera(46, 1, 0.1, 200);
   scene = new THREE.Scene();
   arena = new Arena();
-  /** 1 is the default framing; below zooms in, above zooms out. */
+  /** Camera distance: 1 is the default framing; below is closer, above further away. */
   zoom = 1;
   portrait = false;
   /** Debug: fixed camera position and look-at point, for close-ups in tests. */
@@ -116,10 +116,14 @@ export class Scene {
     if (opts.attract) off.set(Math.sin(t * 0.1) * 6, 7.5, 16);
     this.camera.fov = tall ? 68 : 44;
     this.camera.updateProjectionMatrix();
-    const sx = (Math.random() - 0.5) * this.shake, sy = (Math.random() - 0.5) * this.shake;
-    this.camera.position.set(this.target.x * 0.6 + off.x * z + sx, off.y * z + sy, this.target.z + 1.6 + off.z * z);
+    this.camera.position.set(this.target.x * 0.6 + off.x * z, off.y * z, this.target.z + 1.6 + off.z * z);
     this.camera.lookAt(this.target.x, 0, this.target.z + (tall ? 1.4 : 0));
-    this.shake = Math.max(0, this.shake - dt * 1.5);
+    // Shake slides the camera after it has aimed, so the whole picture moves, not just the parallax.
+    if (this.shake > 0) {
+      this.camera.translateX((Math.random() - 0.5) * this.shake);
+      this.camera.translateY((Math.random() - 0.5) * this.shake);
+      this.shake = Math.max(0, this.shake - dt * 1.1);
+    }
     if (this.debugCam) { this.camera.position.set(...this.debugCam.pos); this.camera.lookAt(...this.debugCam.look); }
 
     // Figures follow slots by team: the near pair uses the first two, the far pair the last two.

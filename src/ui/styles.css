@@ -201,3 +201,8 @@ body.lefty #power { right: auto; left: max(16px, env(safe-area-inset-left)); }
 }
 .tile .seg.wrap { flex-wrap: wrap; row-gap: 3px; }
 .tile .seg.wrap button { flex: 1 1 30%; }
+/* Zoom: minus, the percentage (tap to reset), plus. */
+#settings #zoomPct { color: var(--ink); font-variant-numeric: tabular-nums; }
+#settings .seg button:disabled { opacity: .35; cursor: default; }
+.seg[hidden] { display: none; }
+.note { font-size: 13px; color: var(--mute); }
