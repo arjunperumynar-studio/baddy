@@ -101,7 +101,7 @@ function syncSeg() {
   }
   for (const sw of document.querySelectorAll<HTMLElement>('.switch')) sw.setAttribute('aria-checked', String(settings[sw.dataset.key as Switch]));
   for (const b of document.querySelectorAll<HTMLElement>('.pick')) b.setAttribute('aria-pressed', String(b.dataset.v === VENUE));
-  $<HTMLImageElement>('homePlayer').src = playerPicture(player);
+  $<HTMLImageElement>('homePlayer').src = $<HTMLImageElement>('profilePlayer').src = playerPicture(player);
   $('homePlayerName').textContent = character(player).name;
   $<HTMLImageElement>('homeVenue').src = venuePicture(VENUE);
   $('homeMatch').textContent = `${settings.format === 'doubles' ? 'Doubles' : 'Singles'} to ${settings.points}`;
@@ -294,7 +294,7 @@ window.addEventListener('keydown', (e) => { if (stage && (e.key === 'ArrowLeft' 
 
 const show = (id: string, on: boolean) => { $(id).hidden = !on; };
 function panels(which: string | null) {
-  for (const id of ['menu', 'player', 'match', 'settings', 'how', 'paused', 'result']) show(id, id === which);
+  for (const id of ['menu', 'profile', 'player', 'match', 'settings', 'how', 'paused', 'result']) show(id, id === which);
   if (which === 'how' && state === 'menu') show('menu', true);
   show('hud', state === 'play' || state === 'paused');
   if (which === 'settings') { slideTo(tabs.find((t) => t.tabIndex === 0)!, false); followPanes(); }
@@ -572,10 +572,13 @@ function drawSwipe() {
   ctx.beginPath(); ctx.arc(ex, ey, 6, 0, Math.PI * 2); ctx.fill();
 }
 
-// ------------------------------------------------------------------ homepage: best rally
+// ------------------------------------------------------------------ profile: best rally
 let best = 0;
 try { best = Number(localStorage.getItem('shuttl.best')) || 0; } catch { /* no storage */ }
-function showBest() { const el = $('best'); el.hidden = !best; el.innerHTML = best ? `Best rally <b>${best}</b>` : ''; }
+function showBest() {
+  $('best').textContent = String(best);
+  $('bestNote').textContent = best ? 'shots in one rally' : 'Finish a match to set your first';
+}
 showBest();
 // ------------------------------------------------------------------ loop
 let W = 0, H = 0;
