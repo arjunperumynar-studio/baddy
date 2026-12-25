@@ -40,7 +40,7 @@
       </div>
     </div>
     <section id="menu">
-      <p class="best" id="best" hidden></p>
+      <button class="round sound" role="switch" data-key="sound" aria-label="Sound effects"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.4L12 18.5V5.5L7.4 9.5z" /><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.5a7.8 7.8 0 0 1 0 11" /><path class="off" d="M16 9.7l4.6 4.6M20.6 9.7L16 14.3" /></svg></button>
       <nav class="home" aria-label="Home">
         <div class="home-cards">
           <button class="card" data-go="player"><img id="homePlayer" alt="" /><span><small>Player</small><b id="homePlayerName"></b></span></button>
@@ -81,21 +81,18 @@
     </section>
     <section id="settings" class="page" hidden>
       <div class="page-in">
-        <header class="topbar"><button class="icon-btn" data-go="menu" aria-label="Back to home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button><h2 class="sr">Settings</h2><div class="tabs" role="tablist" aria-label="Settings"><button role="tab" id="tab-controls" aria-controls="set-controls">Controls</button><button role="tab" id="tab-feedback" aria-controls="set-feedback">Feedback</button><button role="tab" id="tab-display" aria-controls="set-display">Display</button><i id="tabLine"></i></div></header>
-        <div class="panes" id="panes">
-        <div class="group pane" role="tabpanel" id="set-controls" aria-labelledby="tab-controls">
+        <header class="topbar"><button class="icon-btn" data-go="menu" aria-label="Back to home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button><h2>Settings</h2><span></span></header>
+        <h3>Controls</h3>
+        <div class="group">
           <div class="row"><label>Racket hand</label><div class="seg" data-key="lefty"><button data-v="false">Right</button><button data-v="true">Left</button></div></div>
           <div class="row"><label>Sensitivity</label><div class="seg" data-key="sensitivity"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button></div></div>
           <div class="row"><label>Return to centre<small>Walk back to base after each shot</small></label><button class="switch" role="switch" data-key="autoCentre" aria-label="Return to centre"><i></i></button></div>
-        </div>
-        <div class="group pane" role="tabpanel" id="set-feedback" aria-labelledby="tab-feedback">
-          <div class="row"><label>Sound effects</label><button class="switch" role="switch" data-key="sound" aria-label="Sound effects"><i></i></button></div>
           <div class="row"><label>Haptic feedback<small id="hapticsNone" hidden>Not available in this browser</small></label><button class="switch" role="switch" data-key="haptics" aria-label="Haptic feedback"><i></i></button></div>
         </div>
-        <div class="group pane" role="tabpanel" id="set-display" aria-labelledby="tab-display">
+        <h3>Display</h3>
+        <div class="group">
           <div class="row"><label>Zoom</label><div class="seg" data-key="zoom"><button id="zoomOut" data-v="-1" aria-label="Zoom out">&minus;</button><button id="zoomPct" data-v="reset" aria-label="Zoom, tap to reset to 100%" aria-live="polite">100%</button><button id="zoomIn" data-v="1" aria-label="Zoom in">+</button></div></div>
           <div class="row"><label>Art style</label><div class="seg" data-key="look"><button data-v="polished">Polished</button><button data-v="classic">Classic</button></div></div>
-        </div>
         </div>
       </div>
     </section>

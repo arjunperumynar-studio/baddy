@@ -91,10 +91,10 @@ The app opens on a short animated sequence on Sorbet ink (`src/ui/splash.ts`): t
 drops in, the mark tips to its lean and "shuttl" rises. Tap to skip; reduced-motion users get a quick fade.
 
 The menu is the live attract-mode rally with separate floating buttons: a Player card and a Match card, then Play
-between Help and Settings. Each opens a page of its own (`.page` in `index.html`) with a back arrow. Player shows the
+between Help and Settings, with a sound button at the top right. Each opens a page of its own (`.page` in `index.html`) with a back arrow. Player shows the
 character standing on a stage of their own (`src/render/stage.ts`, drawn on the match's canvas in place of the match): swiping, the
 chevrons or the arrow keys walk them off and the next one on, using the `Idle` and `Walk` clips in each model. Match has mode, opponent,
-points and venue. Settings has three panels side by side, Controls, Feedback (sound, haptics) and Display, swiped or picked by tab. A
+points and venue. Settings is one page: Controls and Display. A
 character's summary, backdrop and stats live in `src/ui/roster.ts`. Stats are real multipliers for the match (`lineup()` gives every
 player in it their character's), each set adds up to 3, and the cartoon is even at 1. Any element
 with `data-go="page"` opens that page, so a new one (a shop, say) needs a section, a card and its id in `panels()`.
