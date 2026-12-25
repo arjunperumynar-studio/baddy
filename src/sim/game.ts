@@ -209,7 +209,7 @@ export interface SwingRead {
 export interface Ideal { t: number; pos: V3; locked: boolean }
 
 export type GameEvent =
-  | { type: 'hit'; who: Side; slot: number; shot: ShotKey; perfect: boolean; rush: boolean; q: number; mishit: boolean }
+  | { type: 'hit'; who: Side; slot: number; shot: ShotKey; perfect: boolean; rush: boolean; q: number; mishit: boolean; /** Where it will land if nobody touches it. */ landing: V3 }
   | { type: 'swing'; slot: number; read: SwingRead }
   | { type: 'whiff'; slot: number; reason: string }
   | { type: 'land'; at: V3; inside: boolean }
@@ -672,7 +672,7 @@ export class Game {
     this.owner = { p: null, a: null };
     this.setRoles(who, key);
     if (shot.pace === 'smash') this.hitstop = 0.07;
-    this.emit({ type: 'hit', who, slot, shot: key, perfect, rush, q, mishit });
+    this.emit({ type: 'hit', who, slot, shot: key, perfect, rush, q, mishit, landing: copy(land) });
     return mishit;
   }
 
