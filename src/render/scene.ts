@@ -6,7 +6,8 @@ import { REACH, type Game } from '../sim/game';
 import { Arena, makeNet } from './arena';
 import { Figure, type Avatar } from './figure';
 import { featherTexture } from './textures';
-import { polished, type PlayerLook } from './style';
+import type { Athlete } from './athlete';
+import { castFor, polished, type AthleteId, type PlayerLook } from './style';
 
 // Sorbet: peach is you, lavender the opponent, mint means in, coral means out.
 const PEACH = 0xff9f90, LAV = 0xa58ee8, MINT = 0x3fbf8f, CORAL = 0xe8735f, INK = 0x3b2f4a;
@@ -31,8 +32,9 @@ export class Scene {
     new Figure({ shirt: LAV, shorts: INK, skin: 0xa86f4c, hair: 0x111111, shoes: polished ? INK : 0xffffff, trim: 0xfffaf5, eye: 0x6a4fb0, grip: 0xffb3a7, accent: 0xffb3a7 }, CORAL),
     new Figure({ shirt: LAV, shorts: INK, skin: 0xf0c8a0, hair: 0x8a5a2b, shoes: polished ? INK : 0xffffff, trim: 0xfffaf5, eye: 0x4f7fb0, grip: 0xffb3a7, accent: 0xffb3a7 }, CORAL),
   ];
-  private cartoon = this.figs[0]!;
-  private athlete: Promise<Avatar> | null = null;
+  private cartoons = [...this.figs];
+  /** The realistic player asked for in each figure's place, or null for the cartoon. */
+  private wanted: (AthleteId | null)[] = [null, null, null, null];
   private player: PlayerLook = 'cartoon';
   private shuttle = new THREE.Group();
   private tmp = new THREE.Vector3();
@@ -101,19 +103,46 @@ export class Scene {
   }
 
   /**
-   * Swaps the look of your player. The realistic model is downloaded the first time it is asked
-   * for; the cartoon plays on until it is ready, and stays if it can't be loaded.
+   * Sets who you play as, and with it the look of everyone else. Realistic models are downloaded
+   * the first time they are needed; the cartoons play on until each is ready. Rejects if your own
+   * player can't be loaded, and puts the cartoons back.
    */
   async setPlayer(look: PlayerLook) {
     this.player = look;
-    let next = this.cartoon;
-    if (look === 'smasher') {
-      this.athlete ??= import('./athlete').then((m) => m.loadAthlete());
-      try { next = await this.athlete; } catch (e) { this.athlete = null; throw e; }
+    if (look === 'cartoon') {
+      this.arena.setRealistic(false).catch(() => {});
+      for (let i = 0; i < 4; i++) void this.cast(i, null);
+      return;
     }
-    if (this.player !== look || this.figs[0] === next) return;
-    this.scene.remove(this.figs[0]!.root);
-    this.figs[0] = next;
+    // Drop partners from the last choice; they are asked for again when a doubles match is drawn.
+    for (const i of [1, 3]) void this.cast(i, null);
+    const crew = castFor(look);
+    // Yours first, so the player you picked doesn't wait behind the rest.
+    try { await this.cast(0, crew[0]); } catch (e) {
+      if (this.player === look) await this.setPlayer('cartoon');
+      throw e;
+    }
+    if (this.player !== look) return;
+    const extra = (p: Promise<void>) => p.catch((e) => console.warn('Part of the realistic look failed to load', e));
+    await Promise.all([extra(this.cast(2, crew[2])), extra(this.arena.setRealistic(true))]);
+  }
+
+  /** Puts a realistic player (or the cartoon, for null) in one figure's place. */
+  private async cast(i: number, id: AthleteId | null) {
+    if (this.wanted[i] === id) return;
+    this.wanted[i] = id;
+    let next = this.cartoons[i]!;
+    if (id) {
+      const { loadAthlete } = await import('./athlete');
+      const athlete: Athlete = await loadAthlete(id, i !== 0);
+      if (this.wanted[i] !== id) { athlete.dispose(); return; }
+      next = athlete;
+    }
+    const old = this.figs[i]!;
+    if (old === next) return;
+    this.scene.remove(old.root);
+    if (old !== this.cartoons[i]) (old as Athlete).dispose();
+    this.figs[i] = next;
     this.scene.add(next.root);
   }
 
@@ -154,6 +183,10 @@ export class Scene {
     // A high shuttle coming in: the receiver's free hand points at it.
     const tracking = (side: 'p' | 'a', b: { x: number; z: number }) => sh.live && sh.lastHitter !== side && sh.p.y > 1.7
       && Math.hypot(sh.p.x - b.x, sh.p.z - b.z) < 4.5 && Math.sign(sh.p.z || 1) === (side === 'p' ? 1 : -1) ? this.tmp.set(sh.p.x, sh.p.y, sh.p.z) : null;
+    if (g.format === 'doubles' && this.player !== 'cartoon' && this.wanted[0]) {
+      const crew = castFor(this.player);
+      for (const i of [1, 3]) if (!this.wanted[i]) this.cast(i, crew[i]!).catch((e) => console.warn('Player model failed to load', e));
+    }
     for (const f of this.figs) f.root.visible = false;
     for (const pl of g.players) {
       const f = figFor(pl.slot);

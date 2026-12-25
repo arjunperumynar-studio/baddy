@@ -1,18 +1,17 @@
 /**
- * The realistic player: a skinned model with its own animation clips (public/models/smasher.glb).
+ * A realistic player: a skinned model with its own animation clips (public/models/<name>.glb).
  * Clips are placed by hand each frame so a stroke's contact lands on the moment of the hit, then the
  * racket arm is bent the last bit so the strings meet the shuttle where the match says they did.
- * Loaded only when this player is chosen in Settings.
+ * Loaded only when a realistic player is chosen in Settings.
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Avatar, Pose } from './figure';
 import { STROKES, strokeAt, type Stroke } from './strokes';
+import type { AthleteId } from './style';
 
-/** The model is 1.87 m tall; a little larger reads better from the match camera. */
+/** The models are life-size; a little larger reads better from the match camera. */
 const SCALE = 1.1;
-/** Height of the model's origin above its soles. */
-const SOLE = 0.8474;
 const BRIGHTEN = 1.5;
 /** Ground speed of the run clip at normal pace, m/s. */
 const RUN_PACE = 2.4;
@@ -23,8 +22,27 @@ const UP = new THREE.Vector3(0, 1, 0);
 
 interface Take { stroke: Stroke; action: THREE.AnimationAction; weight: number }
 
-export async function loadAthlete(): Promise<Athlete> {
-  const gltf = await new GLTFLoader().loadAsync('./models/smasher.glb');
+/** Half-size textures, for players seen from across the court: a quarter of the graphics memory. */
+function halve(t: THREE.Texture | null) {
+  if (!t) return null;
+  const img = t.image as ImageBitmap, c = document.createElement('canvas');
+  c.width = img.width / 2; c.height = img.height / 2;
+  c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+  const small = new THREE.CanvasTexture(c);
+  small.colorSpace = t.colorSpace; small.flipY = t.flipY; small.wrapS = t.wrapS; small.wrapT = t.wrapT;
+  t.dispose();
+  return small;
+}
+
+export async function loadAthlete(id: AthleteId, small: boolean): Promise<Athlete> {
+  const gltf = await new GLTFLoader().loadAsync(`./models/${id}.glb`);
+  if (small) {
+    gltf.scene.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      const m = o.material as THREE.MeshStandardMaterial;
+      m.map = halve(m.map); m.normalMap = halve(m.normalMap);
+    });
+  }
   return new Athlete(gltf.scene, gltf.animations);
 }
 
@@ -66,12 +84,13 @@ export class Athlete implements Avatar {
       o.frustumCulled = false;
       // The hall is lit for matte materials, which also cost phones less than physical ones.
       const m = o.material as THREE.MeshStandardMaterial;
-      o.material = new THREE.MeshLambertMaterial({ map: m.map, normalMap: m.normalMap, transparent: m.transparent, depthWrite: !m.transparent, side: THREE.DoubleSide });
+      o.material = new THREE.MeshLambertMaterial({ map: m.map, normalMap: m.normalMap, side: THREE.DoubleSide,
+        // Hair is cut out rather than blended, so it hides what is behind it.
+        ...(o.name === 'hair' ? { alphaTest: 0.4 } : { transparent: m.transparent, depthWrite: !m.transparent }) });
       // Baked shading plus the hall's soft light would leave the skin too dark to read.
       (o.material as THREE.MeshLambertMaterial).color.setScalar(BRIGHTEN);
       m.dispose();
     });
-    scene.position.y = SOLE;
     this.model.add(scene);
     this.model.scale.setScalar(SCALE);
     this.root.add(this.model);
@@ -181,7 +200,7 @@ export class Athlete implements Avatar {
       const d = this.a.length();
       this.a.multiplyScalar(d > 0.05 ? Math.min(0.9, d - 0.05) / d * near : 0);
       // A small hop for a shuttle above the stroke's own height.
-      this.a.y = clamp(contact.y - own.y - 0.1, 0, 0.45) * near;
+      this.a.y = clamp(contact.y - own.y - 0.02, 0, 0.6) * near;
     }
     this.shift.lerp(this.a, 1 - Math.exp(-dt * (hit ? 32 : 16)));
     this.model.position.copy(this.shift);
@@ -217,6 +236,16 @@ export class Athlete implements Avatar {
     const hand = this.bone('wrist.L');
     hand.updateWorldMatrix(true, false);
     return hand.localToWorld(out.set(0, 0.13, 0));
+  }
+
+  dispose() {
+    this.mixer.stopAllAction();
+    this.root.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      const m = o.material as THREE.MeshLambertMaterial;
+      m.map?.dispose(); m.normalMap?.dispose(); m.dispose(); o.geometry.dispose();
+      if (o instanceof THREE.SkinnedMesh) o.skeleton.dispose();
+    });
   }
 
   /** Distance from the strings to a point given in the body's frame, for tests. */

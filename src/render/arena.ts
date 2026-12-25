@@ -9,6 +9,7 @@ import { Figure, type Look, type Pose } from './figure';
 import { MAT_L, MAT_W, brandTexture, concreteTexture, courtTexture, netTexture, plankTexture, wallTexture, windowTexture } from './textures';
 import { VENUE, polished } from './style';
 import { Fans, type Seat } from './fans';
+import type { People } from './people';
 import { glasshouse, lantern, rooftop, seaside, type StandOpts, type VenueBuild } from './venues';
 
 const HALL = { x: 30, zBack: -30, zFront: 24, h: 14 };
@@ -28,6 +29,10 @@ export class Arena {
   group = new THREE.Group();
   private crowd: { body: THREE.InstancedMesh; head: THREE.InstancedMesh; seats: Seat[] } | null = null;
   private fans: Fans | null = null;
+  private seats: Seat[] = [];
+  private umpireFig: Figure | null = null;
+  private people: People | null = null;
+  private realistic = false;
   private venue: VenueBuild | null = null;
   /** Background and fog colour for the scene, and the fog's near and far distances. */
   sky = 0xfbe6dc;
@@ -103,11 +108,35 @@ export class Arena {
     this.group.add(show);
   }
 
+  /**
+   * Swaps the cartoon crowd, umpire and practice players for the realistic crowd and an umpire
+   * standing by the chair, or back. The cartoon crowd stays until the new one has loaded.
+   */
+  async setRealistic(on: boolean) {
+    this.realistic = on;
+    if (on && !this.people) {
+      const { loadPeople } = await import('./people');
+      const people = await loadPeople([...this.seats, { x: -(MAT_W / 2 + 0.2), y: 0, z: 1.2, ph: 0, yaw: Math.PI / 2, top: 0x2b3350 }]);
+      if (this.people || !this.realistic) { people.dispose(); return; }
+      this.people = people;
+      this.group.add(people.group);
+    } else if (!on && this.people) {
+      this.group.remove(this.people.group);
+      this.people.dispose();
+      this.people = null;
+    }
+    const cartoon = !this.people;
+    if (this.fans) this.fans.group.visible = cartoon;
+    if (this.crowd) this.crowd.body.visible = this.crowd.head.visible = cartoon;
+    if (this.umpireFig) this.umpireFig.root.visible = cartoon;
+    for (const e of this.extras) e.fig.root.visible = cartoon;
+  }
+
   /** The crowd jumps when a rally ends; size is the rally length. */
   cheer(size: number) { this.excite = Math.min(1, 0.3 + size * 0.05); }
 
   update(t: number, dt: number) {
-    for (const e of this.extras) {
+    if (!this.people) for (const e of this.extras) {
       // A simple practice drill: swing every period, shuffle in between.
       const k = (t + e.off) % (e.period * 2);
       const mine = e.facing === 1 ? k < e.period : k >= e.period;
@@ -119,6 +148,7 @@ export class Arena {
     }
     this.excite = Math.max(0, this.excite - dt * 0.35);
     this.venue?.update?.(t, this.excite);
+    if (this.people) { this.people.update(t, this.excite); return; }
     if (this.fans) this.fans.update(t, this.excite);
     const c = this.crowd;
     if (!c) return;
@@ -201,6 +231,7 @@ export class Arena {
         seats.push({ x: x + (Math.random() - 0.5) * 0.1, y: rise * (r + 1), z: z0 - r * depth - 0.1, ph: Math.random() * 6.28 });
       }
     }
+    this.seats = seats;
     if (polished) {
       this.fans = new Fans(seats);
       g.add(this.fans.group);
@@ -242,6 +273,7 @@ export class Arena {
     ump.root.rotation.y = -Math.PI / 2;
     ump.root.scale.setScalar(0.92);
     g.add(ump.root);
+    this.umpireFig = ump;
   }
 
   private lights() {

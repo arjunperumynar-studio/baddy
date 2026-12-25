@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { STROKES, strokeAt, strokeFor, type StrokeInput } from '../src/render/strokes';
+import { ATHLETES, castFor } from '../src/render/style';
 
 const idle: StrokeInput = { holding: false, since: 99, kind: 'overhead', shot: null, until: null, prepKind: 'overhead', running: false };
 
@@ -35,5 +36,15 @@ describe('stroke clips', () => {
   it('drops the follow-through early to run', () => {
     expect(strokeAt({ ...idle, since: 0.5 })).not.toBeNull();
     expect(strokeAt({ ...idle, since: 0.5, running: true })).toBeNull();
+  });
+});
+
+describe('realistic cast', () => {
+  it('gives all four players in a doubles match a different character', () => {
+    for (const you of ATHLETES) {
+      const cast = castFor(you);
+      expect(cast[0]).toBe(you);
+      expect(new Set(cast).size).toBe(4);
+    }
   });
 });

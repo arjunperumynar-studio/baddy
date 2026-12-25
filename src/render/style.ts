@@ -40,16 +40,28 @@ function readVenue(): Venue {
 export const VENUE: Venue = readVenue();
 
 /**
- * Who you play as. 'cartoon' is the chibi in the peach kit; 'smasher' is the realistic model, whose
- * file is fetched only when it is chosen. From ?player=… in the URL, else the Your player setting.
+ * Who you play as. 'cartoon' is the chibi in the peach kit. The others are realistic models: picking
+ * one makes the whole match realistic, with the rest of the cast as partner and opponents and a
+ * matching crowd. Their files are fetched only then. From ?player=… in the URL, else the Your player setting.
  */
-export type PlayerLook = 'cartoon' | 'smasher';
+export const ATHLETES = ['tourpro', 'smasher', 'operator', 'sprinter'] as const;
+export type AthleteId = typeof ATHLETES[number];
+export type PlayerLook = 'cartoon' | AthleteId;
+const isPlayer = (v: string | null): v is PlayerLook => v === 'cartoon' || (ATHLETES as readonly string[]).includes(v ?? '');
+
+/** The realistic cast for the four figures (you, partner, opponent, second opponent): you, then the others in turn. */
+export function castFor(you: AthleteId): [AthleteId, AthleteId, AthleteId, AthleteId] {
+  const i = ATHLETES.indexOf(you), at = (n: number) => ATHLETES[(i + n) % ATHLETES.length]!;
+  return [you, at(2), at(1), at(3)];
+}
+
 export const PLAYER_KEY = 'shuttl.player';
 export function readPlayer(): PlayerLook {
   try {
     const q = new URLSearchParams(location.search).get('player');
-    if (q === 'cartoon' || q === 'smasher') return q;
-    if (localStorage.getItem(PLAYER_KEY) === 'smasher') return 'smasher';
+    if (isPlayer(q)) return q;
+    const v = localStorage.getItem(PLAYER_KEY);
+    if (isPlayer(v)) return v;
   } catch { /* no window or storage, as in tests */ }
   return 'cartoon';
 }
