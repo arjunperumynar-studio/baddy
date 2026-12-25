@@ -104,7 +104,7 @@ function setCast(to: Cast) {
 }
 
 // ------------------------------------------------------------------ home
-let home: HomeStyle = readHome(), scroller: HomeScroller | null = null;
+let home: HomeStyle = readHome(), scroller: HomeScroller | null = null, shuttleHome: ShuttleHome | null = null;
 /** Puts up the chosen home screen: the scrolling shuttle, or buttons over a live rally. */
 function setHome(to: HomeStyle) {
   home = to;
@@ -121,8 +121,10 @@ function setHome(to: HomeStyle) {
     shuttleHome = shuttle;
   }
   scene.home = home === 'shuttle' ? shuttleHome : null;
+  // Without its model the shuttle home would be an empty wall, so show the court; choosing Shuttle again retries.
+  if (home === 'shuttle') shuttleHome!.load().catch((e) => { console.warn('The shuttle could not be loaded', e); if (home === 'shuttle') { setHome('court'); syncSeg(); } });
 }
-let shuttleHome: ShuttleHome | null = null;
+
 // A browser only lets sound start from a touch, so the first one on home readies it for the scroll's ticks.
 $('homeShuttle').addEventListener('pointerup', wakeAudio);
 setHome(home);
