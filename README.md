@@ -30,7 +30,7 @@ Same setup as Crates and Tilecraft (Vite, `base: './'`, the build-time service w
 | `src/render/arena.ts` | The venue: a warehouse tournament hall with a show court, practice courts with players drilling, stands with an instanced crowd that cheers long rallies, ad boards, umpire's chair, trusses and lights |
 | `src/render/figure.ts` | Chibi players: the racket is aimed at the real contact point and turned through an overhead, forehand, backhand, underarm or diving stroke |
 | `src/render/stage.ts` | The Player page's scene: the chosen character, and the walk off and on when it changes |
-| `src/render/athlete.ts`, `src/render/strokes.ts` | The realistic players (Player page: Tour pro, Smasher, Operator or Sprinter; Cartoon by default). Picking one casts the others as partner and opponents. Each is a skinned model in `public/models/` with a clip for each stroke. `strokes.ts` lines each clip's contact up with the hit, and the racket arm is bent to meet the shuttle. Downloaded only when chosen |
+| `src/render/athlete.ts`, `src/render/strokes.ts` | The realistic players (Player page: Tour pro, Smasher, Operator or Sprinter; Characters in Settings switches everyone to the cartoons). Picking one casts the others as partner and opponents. Each is a skinned model in `public/models/` with a clip for each stroke. `strokes.ts` lines each clip's contact up with the hit, and the racket arm is bent to meet the shuttle. Not downloaded while Characters is Cartoon |
 | `src/render/motion.ts` | How a player is really moving, for the legs and the lean, so nobody runs on the spot |
 | `src/render/people.ts` | The realistic crowd and umpire, shown with the realistic players: eight low-poly people as instanced meshes, with arms raised in the vertex shader |
 | `src/render/textures.ts` | Court mats, concrete, maple planks, cladding, windows, boards, feathers, kit cloth, strings and net mesh, drawn on canvases at start-up |
@@ -111,6 +111,9 @@ Early swings get 1.5 times the window of late ones (`EARLY` in `src/sim/game.ts`
 Venue (Settings) picks the hall, Glasshouse, Lanterns, Rooftop or Seaside; like Look it is read at start-up
 (`?venue=` or `localStorage` `shuttl.venue`, in `src/render/style.ts`) and reloads the page. Court lighting is always Soft (a lower renderer exposure); the Normal and Bright options were removed. Players point their free hand at a high shuttle coming to them and through overheads and smashes,
 for balance (`track` in `src/render/figure.ts`).
+
+Characters (3D by default, Cartoon) is a feature flag kept in `localStorage` as `shuttl.cast` (`readCast` in
+`src/render/style.ts`); `?player=cartoon` or `?player=smasher` overrides it. The cartoons play on until the 3D models have downloaded.
 
 Look (Polished by default, Classic) is a feature flag for the art style, kept in `localStorage` as `shuttl.look`
 and overridable with `?look=classic` or `?look=polished` in the URL; switching it reloads the page. Polished adds ink
