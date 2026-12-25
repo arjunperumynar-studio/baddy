@@ -116,7 +116,8 @@ body.lefty #power { right: auto; left: max(16px, env(safe-area-inset-left)); }
 }
 
 /* ------------------------------------------------------------ homepage */
-#menu { position: fixed; inset: 0; pointer-events: auto; touch-action: none; }
+/* A thin plum veil quiets the match behind, so the buttons come first. */
+#menu { position: fixed; inset: 0; pointer-events: auto; touch-action: none; background: #3b2f4a33; }
 /* Separate floating buttons over the court: a card per page, then Play between Help and Settings.
    A page added later (a shop, say) is one more card. */
 .home { position: absolute; left: max(16px, env(safe-area-inset-left)); right: max(16px, env(safe-area-inset-right)); bottom: calc(max(16px, env(safe-area-inset-bottom)) + 6px);
