@@ -17,7 +17,7 @@ export interface Character {
 }
 
 export const CHARACTERS: Character[] = [
-  { id: 'cartoon', name: 'Cartoon', about: 'Big head, big grin and a peach kit. Picks a cheerful game and brings a cartoon opponent and crowd along.',
+  { id: 'cartoon', name: 'Cartoon', about: 'Big head, big grin and a peach kit. Always up for a cheerful game with a cartoon opponent and crowd.',
     stats: { ...BASE_STATS }, tint: '#ffe6d6' },
   { id: 'tourpro', name: 'Tour pro', about: 'A season on the road and not a hair out of place. Reads the rally early, stays patient and waits for the short lift.',
     stats: { power: 0.96, speed: 0.98, stamina: 1.06 }, tint: '#ffd8cd' },

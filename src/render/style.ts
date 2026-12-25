@@ -40,9 +40,9 @@ function readVenue(): Venue {
 export const VENUE: Venue = readVenue();
 
 /**
- * Who you play as. 'cartoon' is the chibi in the peach kit. The others are realistic models: picking
- * one makes the whole match realistic, with the rest of the cast as partner and opponents and a
- * matching crowd. Their files are fetched only then. From ?player=… in the URL, else the one picked on the Player page.
+ * Who you play as. 'cartoon' is the chibi in the peach kit, chosen for everyone by the Characters
+ * setting (see `Cast`). The others are realistic models: picking one casts the rest as partner and
+ * opponents, with a matching crowd. Their files are fetched only when the setting is '3d'.
  */
 export const ATHLETES = ['tourpro', 'smasher', 'operator', 'sprinter'] as const;
 export type AthleteId = typeof ATHLETES[number];
@@ -55,13 +55,25 @@ export function castFor(you: AthleteId): [AthleteId, AthleteId, AthleteId, Athle
   return [you, at(2), at(1), at(3)];
 }
 
+/** Feature flag for the characters: the newer 3D models, or the original cartoons. */
+export type Cast = '3d' | 'cartoon';
+export const CAST_KEY = 'shuttl.cast';
 export const PLAYER_KEY = 'shuttl.player';
-export function readPlayer(): PlayerLook {
+/** ?player=… wins, then the setting. */
+export function readCast(): Cast {
   try {
     const q = new URLSearchParams(location.search).get('player');
-    if (isPlayer(q)) return q;
-    const v = localStorage.getItem(PLAYER_KEY);
-    if (isPlayer(v)) return v;
+    if (isPlayer(q)) return q === 'cartoon' ? 'cartoon' : '3d';
+    if (localStorage.getItem(CAST_KEY) === 'cartoon') return 'cartoon';
   } catch { /* no window or storage, as in tests */ }
-  return 'cartoon';
+  return '3d';
+}
+/** The 3D player from ?player=…, else the one picked on the Player page. */
+export function readAthlete(): AthleteId {
+  try {
+    for (const v of [new URLSearchParams(location.search).get('player'), localStorage.getItem(PLAYER_KEY)]) {
+      if (isPlayer(v) && v !== 'cartoon') return v;
+    }
+  } catch { /* no window or storage, as in tests */ }
+  return ATHLETES[0];
 }

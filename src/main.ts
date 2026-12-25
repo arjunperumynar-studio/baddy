@@ -7,7 +7,7 @@ import { buzz, canBuzz, haptics, setSound, sfx, unlockAudio } from './ui/audio';
 import { DEFAULT_ZOOM, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, cleanZoom, zoomDistance } from './ui/zoom';
 import { playSplash } from './ui/splash';
 import type { Stage } from './render/stage';
-import { PLAYER_KEY, STYLE, STYLE_KEY, VENUE, VENUES, VENUE_KEY, readPlayer, type PlayerLook } from './render/style';
+import { CAST_KEY, PLAYER_KEY, STYLE, STYLE_KEY, VENUE, VENUES, VENUE_KEY, readAthlete, readCast, type Cast, type PlayerLook } from './render/style';
 import { CHARACTERS, STAT_BARS, VENUE_NAMES, character, lineup, playerPicture, statBar, venuePicture } from './ui/roster';
 
 // Changing the venue or art style reloads the page; the opening doesn't play again for that.
@@ -77,7 +77,8 @@ function applySettings() {
 applySettings();
 
 /** Your player's look. The model can fail to download (first use offline): then the cartoon stays. */
-let player = readPlayer();
+let cast: Cast = readCast(), athlete = readAthlete();
+let player: PlayerLook = cast === 'cartoon' ? 'cartoon' : athlete;
 let playing: PlayerLook | null = null;
 function applyPlayer() {
   if (playing === player) return;
@@ -90,13 +91,21 @@ function applyPlayer() {
   });
 }
 
+/** Swaps everyone between the 3D models and the cartoons. Your 3D pick is kept for coming back to. */
+function setCast(to: Cast) {
+  cast = to;
+  player = cast === 'cartoon' ? 'cartoon' : athlete;
+  try { localStorage.setItem(CAST_KEY, cast); } catch { /* no storage */ }
+  applyPlayer();
+}
+
 // ------------------------------------------------------------------ menus
 // Court lighting is always Soft (the Normal and Bright options were removed).
 scene.setLighting('soft');
 function syncSeg() {
   for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
-    const k = seg.dataset.key as keyof AppSettings | 'look';
-    const cur = k === 'look' ? STYLE : String(settings[k]);
+    const k = seg.dataset.key as keyof AppSettings | 'look' | 'cast';
+    const cur = k === 'look' ? STYLE : k === 'cast' ? cast : String(settings[k]);
     for (const b of seg.querySelectorAll<HTMLButtonElement>('button')) b.classList.toggle('on', cur === b.dataset.v);
   }
   for (const sw of document.querySelectorAll<HTMLElement>('[role=switch]')) sw.setAttribute('aria-checked', String(settings[sw.dataset.key as Switch]));
@@ -124,6 +133,7 @@ for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
     if (k === 'sensitivity') { const n = Number(v); if (isSensitivity(n)) settings.sensitivity = n; }
     // The art style is a feature flag read at start-up, so switching it reloads with the new look.
     if (k === 'look') { if (v !== STYLE) restartWith(STYLE_KEY, v, 'settings'); return; }
+    if (k === 'cast') setCast(v === 'cartoon' ? 'cartoon' : '3d');
     if (k === 'zoom') settings.zoom = v === 'reset' ? DEFAULT_ZOOM : cleanZoom(settings.zoom + Number(v) * ZOOM_STEP);
     applySettings();
     save(); syncSeg();
@@ -167,7 +177,9 @@ applyPlayer();
 
 // The Player page: the character stands on a stage of their own, and a swipe brings on the next one.
 let stage: Stage | null = null;
-$('dots').replaceChildren(...CHARACTERS.map(() => document.createElement('i')));
+/** Who can be swiped through: the 3D models. The cartoon stands alone when it is chosen in Settings. */
+const LINE = CHARACTERS.filter((c) => c.id !== 'cartoon');
+$('dots').replaceChildren(...LINE.map(() => document.createElement('i')));
 function writeBio(way: number) {
   const me = character(player), bio = $('bio');
   $('heroName').textContent = me.name;
@@ -180,7 +192,8 @@ function writeBio(way: number) {
     box.append(dt, dd);
     return box;
   }));
-  [...$('dots').children].forEach((d, i) => d.classList.toggle('on', CHARACTERS[i] === me));
+  [...$('dots').children].forEach((d, i) => d.classList.toggle('on', LINE[i] === me));
+  for (const id of ['prevPlayer', 'nextPlayer', 'dots']) $(id).style.visibility = cast === 'cartoon' ? 'hidden' : '';
   // On a wide screen people cross behind the words, so those wait for them to pass.
   if (way && !calm.matches) bio.animate([{ opacity: 0, transform: `translateX(${-way * 28}px)` }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'ease-out', fill: 'backwards', delay: W > H ? 520 : 0 });
 }
@@ -198,7 +211,11 @@ function closeStage() {
   applyPlayer();
 }
 /** Neighbours are fetched once someone is standing there, so the next swipe has them ready. */
-const beside = (id: PlayerLook, step: number) => CHARACTERS[(CHARACTERS.indexOf(character(id)) + step + CHARACTERS.length) % CHARACTERS.length]!.id;
+const beside = (id: PlayerLook, step: number) => {
+  const at = LINE.indexOf(character(id));
+  // The cartoon stood in for a model that couldn't be downloaded: carry on from either end.
+  return LINE[at < 0 ? (step > 0 ? 0 : LINE.length - 1) : (at + step + LINE.length) % LINE.length]!.id;
+};
 const WAITING = 'On their way';
 let standing: PlayerLook = 'cartoon';
 function bringOn(id: PlayerLook, way: -1 | 0 | 1) {
@@ -209,7 +226,7 @@ function bringOn(id: PlayerLook, way: -1 | 0 | 1) {
     if (stage !== on || player !== id) return;
     standing = id;
     if ($('playerNote').textContent === WAITING) $('playerNote').textContent = '';
-    window.setTimeout(() => { if (stage === on) for (const s of [1, -1]) on.load(beside(id, s)).catch(() => {}); }, way ? 900 : 100);
+    window.setTimeout(() => { if (stage === on && cast === '3d') for (const s of [1, -1]) on.load(beside(id, s)).catch(() => {}); }, way ? 900 : 100);
   }, (e) => {
     console.warn('Player model failed to load', e);
     if (stage !== on || player !== id) return;
@@ -222,11 +239,14 @@ function choose(id: PlayerLook, way: -1 | 0 | 1) {
   $('playerNote').textContent = '';
   bringOn(id, way);
   player = id;
-  try { localStorage.setItem(PLAYER_KEY, id); } catch { /* no storage */ }
+  if (id !== 'cartoon') {
+    athlete = id;
+    try { localStorage.setItem(PLAYER_KEY, id); } catch { /* no storage */ }
+  }
   writeBio(way); syncSeg();
 }
 /** Swiping left walks everyone left, and the next one comes on from the right. */
-const nextPlayer = (step: 1 | -1) => choose(beside(player, step), step === 1 ? -1 : 1);
+const nextPlayer = (step: 1 | -1) => cast === '3d' && choose(beside(player, step), step === 1 ? -1 : 1);
 $('prevPlayer').onclick = () => nextPlayer(-1);
 $('nextPlayer').onclick = () => nextPlayer(1);
 window.addEventListener('keydown', (e) => { if (stage && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) nextPlayer(e.key === 'ArrowRight' ? 1 : -1); });
