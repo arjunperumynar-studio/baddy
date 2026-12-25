@@ -96,7 +96,7 @@ export class Athlete implements Avatar {
       o.frustumCulled = false;
       // The hall is lit for matte materials, which also cost phones less than physical ones.
       const m = o.material as THREE.MeshStandardMaterial;
-      o.material = new THREE.MeshLambertMaterial({ map: m.map, normalMap: m.normalMap, side: THREE.DoubleSide,
+      o.material = new THREE.MeshLambertMaterial({ map: m.map, vertexColors: m.vertexColors, normalMap: m.normalMap, side: THREE.DoubleSide,
         // Hair is cut out rather than blended, so it hides what is behind it.
         ...(o.name === 'hair' ? { alphaTest: 0.4 } : { transparent: m.transparent, depthWrite: !m.transparent }) });
       // Baked shading plus the hall's soft light would leave the skin too dark to read.
