@@ -1,32 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import { Game } from '../src/sim/game';
-import { hitPitch, pluck } from '../src/ui/audio';
+import { hitPitch, strikeSound } from '../src/ui/audio';
+import { Motion } from '../src/render/motion';
 import { cleanZoom, zoomDistance } from '../src/ui/zoom';
 import { rng } from './rng';
 
 const strike = (q: number, perfect = false, mishit = false) => ({ q, perfect, mishit });
 
-describe('string pitch', () => {
+describe('racket sound', () => {
   it('climbs from mishit through scrappy and good to perfect', () => {
     const order = [strike(1, false, true), strike(1), strike(0.6), strike(0.3), strike(0), strike(0, true)].map(hitPitch);
     for (let i = 1; i < order.length; i++) expect(order[i]).toBeGreaterThan(order[i - 1]!);
   });
 
-  it('plucks at the pitch it was asked for, and fades out', () => {
+  it('is a knock, not a note: sharp at once and gone within a tenth of a second', () => {
     const rate = 48000;
-    for (const f of [185, 330, 587, 880, 1320]) {
-      const d = pluck(rate, f, 0.3, 1, rng(4));
-      // Strength at a frequency, over the first 0.1 s.
-      const mag = (hz: number) => {
-        let re = 0, im = 0;
-        for (let i = 0; i < 4800; i++) { re += d[i]! * Math.cos((2 * Math.PI * hz * i) / rate); im += d[i]! * Math.sin((2 * Math.PI * hz * i) / rate); }
-        return Math.hypot(re, im);
-      };
-      let best = 0, at = 0;
-      for (let hz = f * 0.8; hz < f * 1.25; hz += f * 0.004) if (mag(hz) > best) { best = mag(hz); at = hz; }
-      expect(Math.abs(at / f - 1)).toBeLessThan(0.02);
-      expect(Math.max(...d.map(Math.abs))).toBeLessThanOrEqual(1.001);
-      expect(Math.max(...d.slice(-480).map(Math.abs))).toBeLessThan(0.02);
+    for (const pace of ['soft', 'drive', 'smash'] as const) for (const s of [strike(0, true), strike(0.5), strike(1, false, true)]) {
+      const d = strikeSound(rate, pace, s, rng(4));
+      const energy = (a: number, b: number) => d.slice(a * rate, b * rate).reduce((e, v) => e + v * v, 0);
+      expect(d.findIndex((v) => Math.abs(v) > 0.5) / rate).toBeLessThan(0.004);
+      expect(energy(0.05, 1) / energy(0, 1)).toBeLessThan(0.03);
+      expect(Math.abs(d[d.length - 1]!)).toBeLessThan(0.01);
+      expect(d.every((v) => Math.abs(v) <= 1.0001)).toBe(true);
     }
   });
 });
@@ -66,5 +61,39 @@ describe('auto-return to centre', () => {
 
   it('still dashes back on a double-tap when off', () => {
     expect(afterServe(false, 'singles', true)).toBeGreaterThan(1.5);
+  });
+});
+
+describe('real movement', () => {
+  const run = (at: (t: number) => number, seconds = 1) => {
+    const m = new Motion();
+    for (let t = 0; t <= seconds; t += 1 / 60) m.update({ x: at(t), z: 0 }, 1 / 60);
+    return m;
+  };
+  it('follows a run, and stops when a wall does', () => {
+    expect(run((t) => 5 * t).vx).toBeCloseTo(5, 1);
+    expect(Math.abs(run((t) => Math.min(2, 5 * t)).vx)).toBeLessThan(0.01);
+  });
+  it('ignores the reset between points', () => {
+    expect(run((t) => (t < 0.99 ? 0 : 3)).vx).toBe(0);
+  });
+});
+
+describe('running', () => {
+  it('builds up speed and takes a moment to stop', () => {
+    const g = new Game({ points: 11, difficulty: 'standard', lefty: false }, rng(2));
+    g.mode = 'rally';
+    const speeds: number[] = [];
+    const go = (x: number, n: number) => { for (let i = 0; i < n; i++) { g.move.x = x; g.update(1 / 60); speeds.push(Math.abs(g.P.vx)); } };
+    g.P.x = -2.5;
+    go(1, 6);
+    expect(speeds[5]!).toBeGreaterThan(1);
+    expect(speeds[5]!).toBeLessThan(2.5);
+    go(1, 24);
+    expect(speeds[29]!).toBeGreaterThan(5.5);
+    go(0, 4);
+    expect(speeds[33]!).toBeGreaterThan(3);
+    go(0, 20);
+    expect(speeds[53]!).toBeLessThan(0.1);
   });
 });

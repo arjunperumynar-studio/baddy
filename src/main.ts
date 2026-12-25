@@ -6,9 +6,13 @@ import { DEFAULT_SENSITIVITY, Input, isSensitivity, stickRadius, type Sensitivit
 import { buzz, canBuzz, haptics, sfx, unlockAudio } from './ui/audio';
 import { DEFAULT_ZOOM, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, cleanZoom, zoomDistance } from './ui/zoom';
 import { playSplash } from './ui/splash';
-import { PLAYER_KEY, STYLE, STYLE_KEY, VENUE, VENUE_KEY, readPlayer, type PlayerLook } from './render/style';
+import { PLAYER_KEY, STYLE, STYLE_KEY, VENUE, VENUES, VENUE_KEY, readPlayer, type PlayerLook } from './render/style';
+import { CHARACTERS, VENUE_NAMES, playerPicture, venuePicture } from './ui/roster';
 
-playSplash();
+// Changing the venue or art style reloads the page; the opening doesn't play again for that.
+let reopening = false;
+try { reopening = !!sessionStorage.getItem('shuttl.page'); } catch { /* no storage */ }
+if (reopening) document.getElementById('splash')?.remove(); else playSplash();
 
 registerServiceWorker();
 
@@ -81,10 +85,19 @@ function applyPlayer() {
 scene.setLighting('soft');
 function syncSeg() {
   for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
-    const k = seg.dataset.key as keyof AppSettings | 'look' | 'venue' | 'player';
-    const cur = k === 'look' ? STYLE : k === 'venue' ? VENUE : k === 'player' ? player : String(settings[k]);
+    const k = seg.dataset.key as keyof AppSettings | 'look';
+    const cur = k === 'look' ? STYLE : String(settings[k]);
     for (const b of seg.querySelectorAll<HTMLButtonElement>('button')) b.classList.toggle('on', cur === b.dataset.v);
   }
+  for (const sw of document.querySelectorAll<HTMLElement>('.switch')) sw.setAttribute('aria-checked', String(settings[sw.dataset.key as 'autoCentre' | 'haptics']));
+  for (const b of document.querySelectorAll<HTMLElement>('.pick')) b.setAttribute('aria-pressed', String(b.dataset.v === player || b.dataset.v === VENUE));
+  const me = CHARACTERS.find((c) => c.id === player)!;
+  $<HTMLImageElement>('heroImg').src = $<HTMLImageElement>('homePlayer').src = playerPicture(me.id);
+  $('heroName').textContent = $('homePlayerName').textContent = me.name;
+  $('heroLine').textContent = me.line;
+  $('castNote').hidden = player === 'cartoon';
+  $<HTMLImageElement>('homeVenue').src = venuePicture(VENUE);
+  $('homeMatch').textContent = `${settings.format === 'doubles' ? 'Doubles' : 'Singles'} to ${settings.points}`;
   $('zoomPct').textContent = `${settings.zoom}%`;
   $<HTMLButtonElement>('zoomOut').disabled = settings.zoom <= ZOOM_MIN;
   $<HTMLButtonElement>('zoomIn').disabled = settings.zoom >= ZOOM_MAX;
@@ -103,27 +116,48 @@ for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
     if (k === 'format') { settings.format = v === 'doubles' ? 'doubles' : 'singles'; if (state === 'menu') game = attract(); }
     if (k === 'sensitivity') { const n = Number(v); if (isSensitivity(n)) settings.sensitivity = n; }
     // The art style is a feature flag read at start-up, so switching it reloads with the new look.
-    if (k === 'look') { if (v !== STYLE) { try { localStorage.setItem(STYLE_KEY, v); } catch { /* no storage */ } location.reload(); } return; }
-    // So is the venue: the whole scene is built once.
-    if (k === 'venue') { if (v !== VENUE) { try { localStorage.setItem(VENUE_KEY, v); } catch { /* no storage */ } location.reload(); } return; }
-    if (k === 'player') {
-      if (v === player) return;
-      player = v as PlayerLook;
-      try { localStorage.setItem(PLAYER_KEY, v); } catch { /* no storage */ }
-      applyPlayer(); syncSeg();
-      return;
-    }
-    if (k === 'autoCentre') settings.autoCentre = v === 'true';
-    if (k === 'haptics') settings.haptics = v === 'true';
+    if (k === 'look') { if (v !== STYLE) restartWith(STYLE_KEY, v, 'settings'); return; }
     if (k === 'zoom') settings.zoom = v === 'reset' ? DEFAULT_ZOOM : cleanZoom(settings.zoom + Number(v) * ZOOM_STEP);
+    applySettings();
+    save(); syncSeg();
+  });
+}
+for (const sw of document.querySelectorAll<HTMLElement>('.switch')) {
+  sw.addEventListener('click', () => {
+    const k = sw.dataset.key as 'autoCentre' | 'haptics';
+    settings[k] = !settings[k];
     applySettings();
     if (k === 'haptics') buzz(20);
     save(); syncSeg();
   });
 }
+/** Saves something the scene is built from, then reloads and comes back to the same page. */
+const PAGE_KEY = 'shuttl.page';
+function restartWith(key: string, value: string, page: string) {
+  try { localStorage.setItem(key, value); sessionStorage.setItem(PAGE_KEY, page); } catch { /* no storage */ }
+  location.reload();
+}
+function picks(box: string, items: { id: string; name: string; src: string }[], choose: (id: string) => void) {
+  $(box).replaceChildren(...items.map(({ id, name, src }) => {
+    const b = document.createElement('button'), img = document.createElement('img');
+    b.className = 'pick'; b.dataset.v = id; img.src = src; img.alt = '';
+    b.append(img, name);
+    b.onclick = () => choose(id);
+    return b;
+  }));
+}
+picks('playerPicks', CHARACTERS.map((c) => ({ ...c, src: playerPicture(c.id) })), (id) => {
+  if (id === player) return;
+  player = id as PlayerLook;
+  try { localStorage.setItem(PLAYER_KEY, id); } catch { /* no storage */ }
+  applyPlayer(); syncSeg();
+});
+picks('venuePicks', VENUES.map((id) => ({ id, name: VENUE_NAMES[id], src: venuePicture(id) })), (id) => {
+  if (id !== VENUE) restartWith(VENUE_KEY, id, 'match');
+});
 // Safari on iPhone has no vibration for web pages, so say so instead of offering a dead switch.
 if (!canBuzz()) {
-  $('hapticsSeg').hidden = true;
+  document.querySelector<HTMLButtonElement>('.switch[data-key=haptics]')!.hidden = true;
   $('hapticsNone').hidden = false;
 }
 syncSeg();
@@ -131,7 +165,7 @@ applyPlayer();
 
 const show = (id: string, on: boolean) => { $(id).hidden = !on; };
 function panels(which: string | null) {
-  for (const id of ['menu', 'settings', 'how', 'paused', 'result']) show(id, id === which);
+  for (const id of ['menu', 'player', 'match', 'settings', 'how', 'paused', 'result']) show(id, id === which);
   if (which === 'how' && state === 'menu') show('menu', true);
   show('hud', state === 'play' || state === 'paused');
 }
@@ -145,13 +179,20 @@ function startMatch() {
 }
 $('play').onclick = startMatch;
 $('again').onclick = startMatch;
-$('howBtn').onclick = () => panels('how');
-$('setBtn').onclick = () => panels('settings');
-$('setBack').onclick = () => panels('menu');
+// Anything with data-go opens that page; a page's back button goes to 'menu'.
+for (const b of document.querySelectorAll<HTMLElement>('[data-go]')) b.addEventListener('click', () => go(b.dataset.go!));
+/** Pages opened from home are history entries, so the phone's back button closes them. */
+function go(page: string) {
+  const open = (history.state as { page?: string } | null)?.page;
+  if (page === 'menu') { if (open) history.back(); else panels('menu'); return; }
+  history.pushState({ page }, '');
+  panels(page);
+}
+addEventListener('popstate', () => { if (state === 'menu') panels((history.state as { page?: string } | null)?.page ?? 'menu'); });
 let helpInPlay = false;
 $('helpBtn').onclick = () => { if (state === 'play') { state = 'paused'; helpInPlay = true; panels('how'); } };
 $('howBack').onclick = () => {
-  if (helpInPlay) { helpInPlay = false; state = 'play'; panels(null); } else panels('menu');
+  if (helpInPlay) { helpInPlay = false; state = 'play'; panels(null); } else go('menu');
 };
 $('pause').onclick = () => { if (state === 'play') { state = 'paused'; panels('paused'); } };
 $('resume').onclick = () => { state = 'play'; panels(null); };
@@ -255,6 +296,17 @@ function handleEvents() {
       case 'rush': break;
     }
   }
+}
+
+/** Shoes squeak when you stop or turn hard at speed. */
+const feet = { vx: 0, vz: 0, wait: 0 };
+function footwork(dt: number) {
+  const { vx, vz } = game.P, was = Math.hypot(feet.vx, feet.vz);
+  const braking = was > 0 && dt > 0 ? -((vx - feet.vx) * feet.vx + (vz - feet.vz) * feet.vz) / was / dt : 0;
+  feet.vx = vx; feet.vz = vz; feet.wait -= dt;
+  if (state !== 'play' || game.mode !== 'rally' || feet.wait > 0 || was < 4 || braking < 16) return;
+  feet.wait = 0.7;
+  sfx.squeak(Math.min(1, (was - 4) / 2));
 }
 
 // ------------------------------------------------------------------ power and timing readout
@@ -392,25 +444,11 @@ function drawSwipe() {
   ctx.beginPath(); ctx.arc(ex, ey, 6, 0, Math.PI * 2); ctx.fill();
 }
 
-// ------------------------------------------------------------------ homepage: best rally, tilting tiles
+// ------------------------------------------------------------------ homepage: best rally
 let best = 0;
 try { best = Number(localStorage.getItem('shuttl.best')) || 0; } catch { /* no storage */ }
 function showBest() { const el = $('best'); el.hidden = !best; el.innerHTML = best ? `Best rally <b>${best}</b>` : ''; }
 showBest();
-// The tiles lean a little towards the pointer, or with the phone's tilt.
-const tiles = document.querySelectorAll<HTMLElement>('.tile');
-const lean = (k: string, v: string) => tiles.forEach((t) => t.style.setProperty(k, v));
-window.addEventListener('pointermove', (e) => {
-  if (state !== 'menu') return;
-  lean('--ry', `${((e.clientX / innerWidth) - 0.5) * 8}deg`);
-  lean('--rx', `${(0.5 - e.clientY / innerHeight) * 6}deg`);
-});
-window.addEventListener('deviceorientation', (e) => {
-  if (state !== 'menu' || e.gamma === null || e.beta === null) return;
-  lean('--ry', `${Math.max(-6, Math.min(6, e.gamma / 6))}deg`);
-  lean('--rx', `${Math.max(-5, Math.min(5, (45 - e.beta) / 9))}deg`);
-});
-
 // ------------------------------------------------------------------ loop
 let W = 0, H = 0;
 function resize() {
@@ -429,16 +467,19 @@ function frame(now: number) {
   if (state === 'play' || state === 'menu') game.update(dt);
   if (state === 'menu' && game.mode === 'over') game = attract();
   handleEvents();
+  footwork(dt);
   if (state === 'play') hud();
   const preview = state === 'play' && draft ? game.previewTarget(draft) : null;
   livePower();
   scene.render(game, preview, dt, { attract: state === 'menu', markers: state === 'play' });
-  lean('--fy', `${Math.sin(now / 900) * 4}px`);
   drawOverlay(W, H);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-panels('menu');
+let first = 'menu';
+try { first = sessionStorage.getItem(PAGE_KEY) ?? 'menu'; sessionStorage.removeItem(PAGE_KEY); } catch { /* no storage */ }
+if (first === 'match' || first === 'settings') panels(first);
+else { if (history.state) history.replaceState(null, ''); panels('menu'); }
 (window as unknown as { baddy: unknown }).baddy = { get game() { return game; }, scene, start: startMatch };
 
 /** The service worker (dist/sw.js, written at build time) caches the whole app on first visit. */

@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import type { ShotKey } from '../sim/shots';
 import type { SwingKind } from '../sim/game';
 import { polished } from './style';
+import { Motion } from './motion';
 import { kitTexture, stringTexture } from './textures';
 
 export interface Pose {
@@ -158,6 +159,8 @@ const SWING: Record<SwingKind, [number, number]> = {
 const REST = new THREE.Quaternion().setFromUnitVectors(UP, new THREE.Vector3(0.25, 0.9, -0.35).normalize());
 const ease = (u: number) => { const c = Math.max(0, Math.min(1, u)); return c * c * (3 - 2 * c); };
 const clamp01 = (u: number) => Math.max(0, Math.min(1, u));
+/** Leans stay within about 14 degrees. */
+const clamp11 = (u: number) => Math.max(-0.24, Math.min(0.24, u));
 /** Body lying full length in a dive, radians of forward pitch. */
 const LAY = 1.38;
 /** Free arm held out in front, shuttle in hand, before a serve. */
@@ -181,6 +184,7 @@ export class Figure implements Avatar {
   private lastSwingT = -9;
   /** Smoothed values, so leans and turns ease in and out instead of snapping with the velocity. */
   private lean = { x: 0, z: 0, yaw: 0 };
+  private motion = new Motion();
   /** Set while this player holds the shuttle to serve: the free hand reaches out with it. */
   holding = false;
   private hold = 0;
@@ -282,9 +286,13 @@ export class Figure implements Avatar {
     dt = Math.min(dt, 0.1);
     this.root.position.set(b.x, 0, b.z);
     this.root.rotation.y = facing === 1 ? 0 : Math.PI;
-    const sp = Math.hypot(b.vx, b.vz);
+    const mo = this.motion;
+    mo.update(b, dt);
+    const sp = Math.hypot(mo.vx, mo.vz);
     // Velocity in the body's own frame: forward towards the net, right to its right.
-    const fwd = -b.vz * facing, right = b.vx * facing;
+    const fwd = -mo.vz * facing, right = mo.vx * facing;
+    // Push-off and braking, in the same frame.
+    const push = -mo.az * facing, pushR = mo.ax * facing;
     this.phase += dt * (4 + sp * 2.8);
     const stride = Math.min(1, sp / 4) * 0.8;
     const side = Math.min(1, Math.abs(right) / Math.max(0.5, sp));
@@ -327,8 +335,8 @@ export class Figure implements Avatar {
       this.legL.rotation.set(Math.sin(this.phase) * stride * (1 - side * 0.6), 0, -Math.max(0, Math.sin(this.phase)) * side * stride * 0.45);
       this.legR.rotation.set(-Math.sin(this.phase) * stride * (1 - side * 0.6), 0, Math.max(0, -Math.sin(this.phase)) * side * stride * 0.45);
       // Lean into the run (forwards when running forwards), eased so it doesn't twitch.
-      this.lean.x += (-fwd * 0.04 - this.lean.x) * k;
-      this.lean.z += (-right * 0.035 - this.lean.z) * k;
+      this.lean.x += (-fwd * 0.025 - clamp11(push * 0.014) - this.lean.x) * k;
+      this.lean.z += (-right * 0.02 - clamp11(pushR * 0.014) - this.lean.z) * k;
       const swinging = since < 0.6;
       // Turn a little towards a sideways run, but square up for a stroke.
       this.lean.yaw += ((swinging ? 0 : Math.max(-0.35, Math.min(0.35, -right * 0.07))) - this.lean.yaw) * k;
