@@ -8,13 +8,13 @@ import type { Avatar } from './figure';
 import type { PlayerLook } from './style';
 
 /** Brisk, and never longer than this however wide the screen is. */
-const WALK = 2.3, LONGEST = 0.85;
+const WALK = 2.3, LONGEST = 0.95;
 /** Half a body and a racket, so nobody pops in or out at the edge. */
 const MARGIN = 0.75;
 /** Space around a standing player, metres. */
 const TALL = 2.24, WIDE = 1.5;
-/** The cartoon's big head fills the screen at match size. */
-const CARTOON = 0.8;
+/** The cartoon has less detail to show and a big head, so it stands a little smaller. */
+const CARTOON = 0.7;
 /** Turned to the camera. A quarter turn either side of it walks across. */
 const FRONT = Math.PI;
 
