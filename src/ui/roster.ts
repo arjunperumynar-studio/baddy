@@ -1,18 +1,48 @@
 /**
- * What the Player and Match pages offer. A character is one entry here, so stats, prices or unlocks
- * can be added to it later and shown on the Player page.
+ * What the Player and Match pages offer. A character is one entry here, so prices or unlocks can be
+ * added to it later and shown on the Player page.
  */
-import type { PlayerLook, Venue } from '../render/style';
+import { castFor, type PlayerLook, type Venue } from '../render/style';
+import { BASE_STATS, defaultProfile, type PlayerStats, type Profile } from '../sim/profile';
 
-export interface Character { id: PlayerLook; name: string; line: string }
+export interface Character {
+  id: PlayerLook;
+  name: string;
+  /** Who they are. */
+  about: string;
+  /** What the match plays them with. Each adds up to 3, so nobody is simply better. */
+  stats: PlayerStats;
+  /** The Player page's backdrop. */
+  tint: string;
+}
 
 export const CHARACTERS: Character[] = [
-  { id: 'cartoon', name: 'Cartoon', line: 'The original, with a cartoon crowd to match.' },
-  { id: 'tourpro', name: 'Tour pro', line: 'Peach kit, sharp bob, always on the tour.' },
-  { id: 'smasher', name: 'Smasher', line: 'Lavender kit and arm sleeves, built for power.' },
-  { id: 'operator', name: 'Operator', line: 'Black and mint, gloves on, knee pads ready.' },
-  { id: 'sprinter', name: 'Sprinter', line: 'Butter yellow and teal, first to every shuttle.' },
+  { id: 'cartoon', name: 'Cartoon', about: 'Big head, big grin and a peach kit. Picks a cheerful game and brings a cartoon opponent and crowd along.',
+    stats: { ...BASE_STATS }, tint: '#ffe6d6' },
+  { id: 'tourpro', name: 'Tour pro', about: 'A season on the road and not a hair out of place. Reads the rally early, stays patient and waits for the short lift.',
+    stats: { power: 0.96, speed: 0.98, stamina: 1.06 }, tint: '#ffd8cd' },
+  { id: 'smasher', name: 'Smasher', about: 'Tall, broad and happiest at the back of the court. Give up a lift and the whole hall knows what is coming next.',
+    stats: { power: 1.08, speed: 0.96, stamina: 0.96 }, tint: '#e0d6fb' },
+  { id: 'operator', name: 'Operator', about: 'Gloves, knee pads and a plan. Takes the pace off, works the corners and lets the other side make the mistake.',
+    stats: { power: 1.04, speed: 0.98, stamina: 0.98 }, tint: '#d3ede1' },
+  { id: 'sprinter', name: 'Sprinter', about: 'Ponytail flying, first off the mark. Turns lost causes into one more shot and never stops moving between them.',
+    stats: { power: 0.94, speed: 1.06, stamina: 1 }, tint: '#ffebb8' },
 ];
+
+export const character = (id: PlayerLook) => CHARACTERS.find((c) => c.id === id)!;
+
+/** Stats as the bars show them: 0 to 100, with an even player halfway. */
+export const STAT_BARS: [keyof PlayerStats, string][] = [['power', 'Power'], ['speed', 'Speed'], ['stamina', 'Stamina']];
+export const statBar = (v: number) => Math.round(Math.max(0, Math.min(100, 50 + (v - 1) * 450)));
+
+/** Everyone in the match, in the order the game seats them, playing with their own stats. */
+export function lineup(you: PlayerLook, doubles: boolean): Profile[] {
+  const crew: PlayerLook[] = you === 'cartoon' ? ['cartoon', 'cartoon', 'cartoon', 'cartoon'] : castFor(you);
+  return (doubles ? crew : [crew[0]!, crew[2]!]).map((id) => {
+    const c = character(id);
+    return { ...defaultProfile(c.name), stats: { ...c.stats } };
+  });
+}
 
 export const VENUE_NAMES: Record<Venue, string> = {
   hall: 'Hall', glasshouse: 'Glasshouse', lantern: 'Lanterns', rooftop: 'Rooftop', seaside: 'Seaside',

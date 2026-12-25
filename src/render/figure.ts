@@ -33,6 +33,11 @@ export interface Avatar {
   /** World point the free hand points at (a high shuttle coming in), or null. */
   track: THREE.Vector3 | null;
   pose(b: Pose, t: number, facing: number, dt?: number): void;
+  /** Off court: stands at ease, or walks when `step` metres forward were covered. The root stays put. */
+  stroll(step: number, dt: number): void;
+  /** The blob under their feet. */
+  readonly shadow: THREE.Mesh;
+  dispose(): void;
   handWorld(out: THREE.Vector3): THREE.Vector3;
 }
 
@@ -180,7 +185,8 @@ export class Figure implements Avatar {
   private target = new THREE.Quaternion();
   private from = new THREE.Quaternion();
   private v = new THREE.Vector3();
-  private shadow: THREE.Mesh;
+  readonly shadow: THREE.Mesh;
+  private strolled = { d: 0, t: 0 };
   private lastSwingT = -9;
   /** Smoothed values, so leans and turns ease in and out instead of snapping with the velocity. */
   private lean = { x: 0, z: 0, yaw: 0 };
@@ -421,6 +427,16 @@ export class Figure implements Avatar {
     if (this.point > 0.01) this.qf.slerp(this.qp, this.point);
     this.free.quaternion.copy(this.qf);
   }
+
+  stroll(step: number, dt: number) {
+    const s = this.strolled;
+    s.d += step; s.t += dt;
+    this.pose({ x: 0, z: -s.d, vx: 0, vz: 0, swingT: -9, swingShot: null, jumpT: -9 }, s.t, 1, dt);
+    this.root.position.z = 0;
+  }
+
+  /** Shapes are shared between the cartoons and stay. So are a few materials, which three.js rebuilds if needed. */
+  dispose() { this.root.traverse((o) => { if (o instanceof THREE.Mesh) (o.material as THREE.Material).dispose(); }); }
 
   /** The arm rotation that points the racket from the shoulder at a contact point given in the body frame. */
   private aimAt(c: { x: number; y: number; z: number }, out: THREE.Quaternion) {

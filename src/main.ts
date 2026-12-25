@@ -3,11 +3,12 @@ import { EARLY, Game, type Settings, type SwingRead } from './sim/game';
 import { SHOTS, type Swipe } from './sim/shots';
 import { Scene } from './render/scene';
 import { DEFAULT_SENSITIVITY, Input, isSensitivity, stickRadius, type Sensitivity } from './ui/input';
-import { buzz, canBuzz, haptics, sfx, unlockAudio } from './ui/audio';
+import { buzz, canBuzz, haptics, setSound, sfx, unlockAudio } from './ui/audio';
 import { DEFAULT_ZOOM, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, cleanZoom, zoomDistance } from './ui/zoom';
 import { playSplash } from './ui/splash';
+import type { Stage } from './render/stage';
 import { PLAYER_KEY, STYLE, STYLE_KEY, VENUE, VENUES, VENUE_KEY, readPlayer, type PlayerLook } from './render/style';
-import { CHARACTERS, VENUE_NAMES, playerPicture, venuePicture } from './ui/roster';
+import { CHARACTERS, STAT_BARS, VENUE_NAMES, character, lineup, playerPicture, statBar, venuePicture } from './ui/roster';
 
 // Changing the venue or art style reloads the page; the opening doesn't play again for that.
 let reopening = false;
@@ -20,10 +21,13 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const KEY = 'baddy.settings.v1';
 
 /** The match settings plus the ones only this device's controls need. */
-type AppSettings = Settings & { sensitivity: Sensitivity; autoCentre: boolean; haptics: boolean; zoom: number };
+type AppSettings = Settings & { sensitivity: Sensitivity; autoCentre: boolean; haptics: boolean; sound: boolean; zoom: number };
+
+/** The settings that are simply on or off. */
+type Switch = 'autoCentre' | 'haptics' | 'sound';
 
 function loadSettings(): AppSettings {
-  const d: AppSettings = { points: 11, difficulty: 'standard', lefty: false, format: 'singles', sensitivity: DEFAULT_SENSITIVITY, autoCentre: false, haptics: true, zoom: DEFAULT_ZOOM };
+  const d: AppSettings = { points: 11, difficulty: 'standard', lefty: false, format: 'singles', sensitivity: DEFAULT_SENSITIVITY, autoCentre: false, haptics: true, sound: true, zoom: DEFAULT_ZOOM };
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<AppSettings>;
     if (s.points === 11 || s.points === 15 || s.points === 21) d.points = s.points;
@@ -33,6 +37,7 @@ function loadSettings(): AppSettings {
     if (isSensitivity(s.sensitivity)) d.sensitivity = s.sensitivity;
     if (typeof s.autoCentre === 'boolean') d.autoCentre = s.autoCentre;
     if (typeof s.haptics === 'boolean') d.haptics = s.haptics;
+    if (typeof s.sound === 'boolean') d.sound = s.sound;
     d.zoom = cleanZoom(s.zoom);
   } catch { /* no storage */ }
   return d;
@@ -44,6 +49,8 @@ const scene = new Scene($<HTMLCanvasElement>('gl'));
 const fx = $<HTMLCanvasElement>('fx');
 const ctx = fx.getContext('2d')!;
 let game: Game = attract();
+/** The system's reduced-motion setting: no screen shake, and nothing slides or walks across. */
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
 let state: 'menu' | 'play' | 'paused' | 'result' = 'menu';
 let draft: Swipe | null = null;
 
@@ -64,19 +71,22 @@ function applySettings() {
   input.lefty = settings.lefty;
   input.sensitivity = settings.sensitivity;
   haptics.on = settings.haptics;
+  setSound(settings.sound);
   scene.zoom = zoomDistance(settings.zoom);
 }
 applySettings();
 
 /** Your player's look. The model can fail to download (first use offline): then the cartoon stays. */
 let player = readPlayer();
+let playing: PlayerLook | null = null;
 function applyPlayer() {
-  $('playerNote').hidden = true;
-  scene.setPlayer(player).catch((e) => {
+  if (playing === player) return;
+  const look = playing = player;
+  scene.setPlayer(look).catch((e) => {
     console.warn('Player model failed to load', e);
-    player = 'cartoon';
-    $('playerNote').hidden = false;
-    syncSeg();
+    if (playing !== look) return;
+    playing = 'cartoon';
+    if (!stage) { player = 'cartoon'; syncSeg(); }
   });
 }
 
@@ -89,13 +99,10 @@ function syncSeg() {
     const cur = k === 'look' ? STYLE : String(settings[k]);
     for (const b of seg.querySelectorAll<HTMLButtonElement>('button')) b.classList.toggle('on', cur === b.dataset.v);
   }
-  for (const sw of document.querySelectorAll<HTMLElement>('.switch')) sw.setAttribute('aria-checked', String(settings[sw.dataset.key as 'autoCentre' | 'haptics']));
-  for (const b of document.querySelectorAll<HTMLElement>('.pick')) b.setAttribute('aria-pressed', String(b.dataset.v === player || b.dataset.v === VENUE));
-  const me = CHARACTERS.find((c) => c.id === player)!;
-  $<HTMLImageElement>('heroImg').src = $<HTMLImageElement>('homePlayer').src = playerPicture(me.id);
-  $('heroName').textContent = $('homePlayerName').textContent = me.name;
-  $('heroLine').textContent = me.line;
-  $('castNote').hidden = player === 'cartoon';
+  for (const sw of document.querySelectorAll<HTMLElement>('.switch')) sw.setAttribute('aria-checked', String(settings[sw.dataset.key as Switch]));
+  for (const b of document.querySelectorAll<HTMLElement>('.pick')) b.setAttribute('aria-pressed', String(b.dataset.v === VENUE));
+  $<HTMLImageElement>('homePlayer').src = playerPicture(player);
+  $('homePlayerName').textContent = character(player).name;
   $<HTMLImageElement>('homeVenue').src = venuePicture(VENUE);
   $('homeMatch').textContent = `${settings.format === 'doubles' ? 'Doubles' : 'Singles'} to ${settings.points}`;
   $('zoomPct').textContent = `${settings.zoom}%`;
@@ -124,13 +131,62 @@ for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
 }
 for (const sw of document.querySelectorAll<HTMLElement>('.switch')) {
   sw.addEventListener('click', () => {
-    const k = sw.dataset.key as 'autoCentre' | 'haptics';
+    const k = sw.dataset.key as Switch;
     settings[k] = !settings[k];
     applySettings();
     if (k === 'haptics') buzz(20);
+    if (k === 'sound' && settings.sound) { unlockAudio(); sfx.hit('drive', { q: 0.2, perfect: false, mishit: false }, true); }
     save(); syncSeg();
   });
 }
+// Settings tabs. The one last used is remembered while the app is open, and across a style change.
+const TAB_KEY = 'shuttl.tab';
+const tabs = [...document.querySelectorAll<HTMLButtonElement>('[role=tab]')];
+const panes = $('panes'), pane = (t: HTMLElement) => $(t.getAttribute('aria-controls')!);
+/** Marks a tab as the open one. Its panel is slid into view by a tap, or already was by a swipe. */
+function openTab(tab: HTMLButtonElement) {
+  for (const t of tabs) {
+    const on = t === tab;
+    t.setAttribute('aria-selected', String(on));
+    t.tabIndex = on ? 0 : -1;
+    pane(t).inert = !on;
+  }
+  try { sessionStorage.setItem(TAB_KEY, tab.id); } catch { /* no storage */ }
+}
+tabs.forEach((t, i) => {
+  t.onclick = () => slideTo(t);
+  t.onkeydown = (e) => {
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!step) return;
+    const to = tabs[(i + step + tabs.length) % tabs.length]!;
+    slideTo(to); to.focus();
+  };
+});
+function slideTo(tab: HTMLButtonElement, smooth = !calm.matches) {
+  openTab(tab);
+  panes.scrollTo({ left: pane(tab).offsetLeft - panes.offsetLeft, behavior: smooth ? 'smooth' : 'instant' });
+}
+/** The line under the tabs follows the panels as they are dragged. */
+const tabLine = $('tabLine');
+function followPanes() {
+  if (!panes.clientWidth) return;
+  const at = Math.max(0, Math.min(tabs.length - 1, panes.scrollLeft / panes.clientWidth));
+  const a = tabs[Math.floor(at)]!, b = tabs[Math.ceil(at)]!, u = at % 1;
+  const mix = (x: number, y: number) => x + (y - x) * u;
+  tabLine.style.transform = `translateX(${mix(a.offsetLeft, b.offsetLeft)}px)`;
+  tabLine.style.width = `${mix(a.offsetWidth, b.offsetWidth)}px`;
+  return tabs[Math.round(at)]!;
+}
+let settle = 0;
+panes.addEventListener('scroll', () => {
+  const near = followPanes();
+  clearTimeout(settle);
+  settle = window.setTimeout(() => { if (near && near.getAttribute('aria-selected') !== 'true') openTab(near); }, 90);
+}, { passive: true });
+let lastTab: string | null = null;
+try { lastTab = sessionStorage.getItem(TAB_KEY); } catch { /* no storage */ }
+openTab(tabs.find((t) => t.id === lastTab) ?? tabs[0]!);
+
 /** Saves something the scene is built from, then reloads and comes back to the same page. */
 const PAGE_KEY = 'shuttl.page';
 function restartWith(key: string, value: string, page: string) {
@@ -146,12 +202,6 @@ function picks(box: string, items: { id: string; name: string; src: string }[], 
     return b;
   }));
 }
-picks('playerPicks', CHARACTERS.map((c) => ({ ...c, src: playerPicture(c.id) })), (id) => {
-  if (id === player) return;
-  player = id as PlayerLook;
-  try { localStorage.setItem(PLAYER_KEY, id); } catch { /* no storage */ }
-  applyPlayer(); syncSeg();
-});
 picks('venuePicks', VENUES.map((id) => ({ id, name: VENUE_NAMES[id], src: venuePicture(id) })), (id) => {
   if (id !== VENUE) restartWith(VENUE_KEY, id, 'match');
 });
@@ -163,16 +213,97 @@ if (!canBuzz()) {
 syncSeg();
 applyPlayer();
 
+// The Player page: the character stands on a stage of their own, and a swipe brings on the next one.
+let stage: Stage | null = null;
+$('dots').replaceChildren(...CHARACTERS.map(() => document.createElement('i')));
+function writeBio(way: number) {
+  const me = character(player), bio = $('bio');
+  $('heroName').textContent = me.name;
+  $('heroAbout').textContent = me.about;
+  $('heroStats').replaceChildren(...STAT_BARS.map(([key, label]) => {
+    const box = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd');
+    dt.textContent = label;
+    dd.style.setProperty('--v', `${statBar(me.stats[key])}%`);
+    dd.setAttribute('aria-label', `${statBar(me.stats[key])} out of 100`);
+    box.append(dt, dd);
+    return box;
+  }));
+  [...$('dots').children].forEach((d, i) => d.classList.toggle('on', CHARACTERS[i] === me));
+  // On a wide screen people cross behind the words, so those wait for them to pass.
+  if (way && !calm.matches) bio.animate([{ opacity: 0, transform: `translateX(${-way * 28}px)` }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'ease-out', fill: 'backwards', delay: W > H ? 520 : 0 });
+}
+function openStage() {
+  $('playerNote').textContent = '';
+  writeBio(0);
+  // Who to fall back on if a download fails. The cartoon needs none.
+  standing = 'cartoon';
+  stage = scene.openStage(() => $('stand').getBoundingClientRect(), character(player).tint);
+  bringOn(player, 0);
+}
+/** The match gets the character chosen, once, when the page closes. */
+function closeStage() {
+  scene.closeStage(); stage = null;
+  applyPlayer();
+}
+/** Neighbours are fetched once someone is standing there, so the next swipe has them ready. */
+const beside = (id: PlayerLook, step: number) => CHARACTERS[(CHARACTERS.indexOf(character(id)) + step + CHARACTERS.length) % CHARACTERS.length]!.id;
+const WAITING = 'On their way';
+let standing: PlayerLook = 'cartoon';
+function bringOn(id: PlayerLook, way: -1 | 0 | 1) {
+  const on = stage!;
+  const slow = window.setTimeout(() => { if (stage === on && player === id) $('playerNote').textContent = WAITING; }, 500);
+  on.still = calm.matches;
+  on.show(id, way, character(id).tint).then(() => {
+    if (stage !== on || player !== id) return;
+    standing = id;
+    if ($('playerNote').textContent === WAITING) $('playerNote').textContent = '';
+    window.setTimeout(() => { if (stage === on) for (const s of [1, -1]) on.load(beside(id, s)).catch(() => {}); }, way ? 900 : 100);
+  }, (e) => {
+    console.warn('Player model failed to load', e);
+    if (stage !== on || player !== id) return;
+    choose(standing, 0);
+    $('playerNote').textContent = `Couldn't load ${character(id).name}. Check your connection and try again.`;
+  }).finally(() => clearTimeout(slow));
+}
+function choose(id: PlayerLook, way: -1 | 0 | 1) {
+  if (!stage) return;
+  $('playerNote').textContent = '';
+  bringOn(id, way);
+  player = id;
+  try { localStorage.setItem(PLAYER_KEY, id); } catch { /* no storage */ }
+  writeBio(way); syncSeg();
+}
+/** Swiping left walks everyone left, and the next one comes on from the right. */
+const nextPlayer = (step: 1 | -1) => choose(beside(player, step), step === 1 ? -1 : 1);
+$('prevPlayer').onclick = () => nextPlayer(-1);
+$('nextPlayer').onclick = () => nextPlayer(1);
+window.addEventListener('keydown', (e) => { if (stage && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) nextPlayer(e.key === 'ArrowRight' ? 1 : -1); });
+{
+  const page = $('player');
+  let from: { id: number; x: number; y: number } | null = null;
+  page.addEventListener('pointerdown', (e) => { if (e.isPrimary) from = { id: e.pointerId, x: e.clientX, y: e.clientY }; });
+  page.addEventListener('pointermove', (e) => {
+    if (!from || e.pointerId !== from.id) return;
+    const dx = e.clientX - from.x, dy = e.clientY - from.y;
+    if (Math.abs(dx) < 32 || Math.abs(dx) < Math.abs(dy) * 1.3) return;
+    from = null;
+    nextPlayer(dx < 0 ? 1 : -1);
+  });
+  for (const end of ['pointerup', 'pointercancel']) page.addEventListener(end, () => { from = null; });
+}
+
 const show = (id: string, on: boolean) => { $(id).hidden = !on; };
 function panels(which: string | null) {
   for (const id of ['menu', 'player', 'match', 'settings', 'how', 'paused', 'result']) show(id, id === which);
   if (which === 'how' && state === 'menu') show('menu', true);
   show('hud', state === 'play' || state === 'paused');
+  if (which === 'settings') { slideTo(tabs.find((t) => t.tabIndex === 0)!, false); followPanes(); }
+  if (which === 'player') openStage(); else if (stage) closeStage();
 }
 
 function startMatch() {
   unlockAudio();
-  game = new Game({ ...settings });
+  game = new Game({ ...settings, profiles: lineup(player, settings.format === 'doubles') });
   state = 'play';
   panels(null);
   void document.documentElement.requestFullscreen?.().catch(() => {});
@@ -256,9 +387,6 @@ function tip(g: Game) {
   const el = $('hint');
   if (key && !retired) { $('hintText').textContent = text; el.classList.remove('off'); } else el.classList.add('off');
 }
-
-/** The system's reduced-motion setting: no screen shake. */
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 function handleEvents() {
   for (const e of game.events.splice(0)) {
@@ -454,6 +582,7 @@ let W = 0, H = 0;
 function resize() {
   W = innerWidth; H = innerHeight;
   scene.resize(W, H);
+  if (!$('settings').hidden) { slideTo(tabs.find((t) => t.tabIndex === 0)!, false); followPanes(); }
   const dpr = Math.min(devicePixelRatio, 2);
   fx.width = Math.round(W * dpr); fx.height = Math.round(H * dpr);
 }
@@ -464,7 +593,7 @@ let last = performance.now();
 function frame(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
-  if (state === 'play' || state === 'menu') game.update(dt);
+  if (state === 'play' || (state === 'menu' && !stage)) game.update(dt);
   if (state === 'menu' && game.mode === 'over') game = attract();
   handleEvents();
   footwork(dt);

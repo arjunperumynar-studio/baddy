@@ -137,6 +137,9 @@ export function applauseSound(rate: number, size: number, rand: Rand = Math.rand
   return finish(out, rate, 1);
 }
 
+let sound = true;
+export function setSound(on: boolean) { sound = on; }
+
 /** Everything goes through one bus, with a little of the hall's echo mixed in. */
 let bus: GainNode | null = null;
 function output(): AudioNode {
@@ -159,7 +162,7 @@ function output(): AudioNode {
 }
 
 function play(make: (rate: number) => Samples, gain: number, delay = 0) {
-  if (!ctx || ctx.state === 'closed') return;
+  if (!sound || !ctx || ctx.state === 'closed') return;
   const data = make(ctx.sampleRate), buf = ctx.createBuffer(1, data.length, ctx.sampleRate);
   buf.copyToChannel(data, 0);
   const src = ctx.createBufferSource(), g = ctx.createGain();
