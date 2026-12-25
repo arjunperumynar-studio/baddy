@@ -41,37 +41,59 @@
     </div>
     <section id="menu">
       <p class="best" id="best" hidden></p>
-      <nav class="tile home-bar" aria-label="Home">
-        <button id="howBtn" class="bar-btn" aria-label="How to play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.5A1.5 1.5 0 0 1 6.5 4H19v14H6.5A1.5 1.5 0 0 0 5 19.5z" /><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19" /><path d="M10 9.5a2 2 0 1 1 2.6 1.9c-.4.2-.6.5-.6 1v.4M12 15h0" /></svg><span>Help</span></button>
-        <button id="play" class="start"><svg width="18" height="20" viewBox="0 0 18 20" aria-hidden="true"><path d="M2 2 L16 10 L2 18 Z"/></svg>Start game</button>
-        <button id="setBtn" class="bar-btn" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m4 0h3M4 17h3m4 0h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></svg><span>Settings</span></button>
+      <nav class="home" aria-label="Home">
+        <div class="home-cards">
+          <button class="card" data-go="player"><img id="homePlayer" alt="" /><span><small>Player</small><b id="homePlayerName"></b></span></button>
+          <button class="card" data-go="match"><img id="homeVenue" alt="" /><span><small>Match</small><b id="homeMatch"></b></span></button>
+        </div>
+        <div class="home-main">
+          <button class="round" data-go="how" aria-label="How to play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9.2a3 3 0 1 1 4.3 2.7c-.8.4-1.3 1-1.3 1.9v.4M12 17.6h0" /></svg></button>
+          <button id="play" class="start"><svg width="18" height="20" viewBox="0 0 18 20" aria-hidden="true"><path d="M2 2 L16 10 L2 18 Z"/></svg>Play</button>
+          <button class="round" id="setBtn" data-go="settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m4 0h3M4 17h3m4 0h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></svg></button>
+        </div>
       </nav>
     </section>
-    <section id="settings" hidden>
-      <div class="tile">
-        <header class="topbar">
-          <button id="setBack" class="icon-btn" aria-label="Back to home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
-          <h2>Settings</h2>
-          <span></span>
-        </header>
-        <div class="tile-head"><b>Match setup</b><span>Rally scoring</span></div>
-        <div class="row"><label>Mode</label><div class="seg" data-key="format"><button data-v="singles">Singles</button><button data-v="doubles">Doubles</button></div></div>
-        <div class="row"><label>Game to</label><div class="seg" data-key="points"><button data-v="11">11</button><button data-v="15">15</button><button data-v="21">21</button></div></div>
-        <div class="row"><label>Opponent</label><div class="seg" data-key="difficulty"><button data-v="casual">Casual</button><button data-v="standard">Standard</button><button data-v="pro">Pro</button></div></div>
-        <div class="tile-head"><b>Game</b></div>
-        <div class="row"><label>Hand</label><div class="seg" data-key="lefty"><button data-v="false">Right</button><button data-v="true">Left</button></div></div>
-        <div class="row"><label>Movement sensitivity</label><div class="seg" data-key="sensitivity"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button></div></div>
-        <div class="row"><label>Auto-return to centre</label><div class="seg" data-key="autoCentre"><button data-v="true">On</button><button data-v="false">Off</button></div></div>
-        <div class="row"><label>Zoom</label><div class="seg" data-key="zoom"><button id="zoomOut" data-v="-1" aria-label="Zoom out">&minus;</button><button id="zoomPct" data-v="reset" aria-label="Zoom, tap to reset to 100%" aria-live="polite">100%</button><button id="zoomIn" data-v="1" aria-label="Zoom in">+</button></div></div>
-        <div class="row"><label>Haptic feedback</label><div class="seg" id="hapticsSeg" data-key="haptics"><button data-v="true">On</button><button data-v="false">Off</button></div><span class="note" id="hapticsNone" hidden>Not available in this browser</span></div>
-        <div class="row"><label>Venue</label><div class="seg wrap" data-key="venue"><button data-v="hall">Hall</button><button data-v="glasshouse">Glasshouse</button><button data-v="lantern">Lanterns</button><button data-v="rooftop">Rooftop</button><button data-v="seaside">Seaside</button></div></div>
-        <div class="row"><label>Your player</label><div class="seg wrap" data-key="player"><button data-v="cartoon">Cartoon</button><button data-v="tourpro">Tour pro</button><button data-v="smasher">Smasher</button><button data-v="operator">Operator</button><button data-v="sprinter">Sprinter</button></div><span class="note" id="playerNote" hidden>Couldn't load that player. Check your connection and try again.</span></div>
-        <div class="row"><label>Look</label><div class="seg" data-key="look"><button data-v="polished">Polished</button><button data-v="classic">Classic</button></div></div>
+    <section id="player" class="page" hidden>
+      <div class="page-in">
+        <header class="topbar"><button class="icon-btn" data-go="menu" aria-label="Back to home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button><h2>Player</h2><span></span></header>
+        <div class="hero" id="hero"><img id="heroImg" alt="" /><div><h3 id="heroName"></h3><p id="heroLine"></p></div></div>
+        <div class="picks people" id="playerPicks" role="group" aria-label="Choose a player"></div>
+        <p class="note" id="playerNote" role="status" hidden>Couldn't load that player. Check your connection and try again.</p>
+        <p class="note" id="castNote">The rest of the cast fill the other places on court.</p>
+      </div>
+    </section>
+    <section id="match" class="page" hidden>
+      <div class="page-in">
+        <header class="topbar"><button class="icon-btn" data-go="menu" aria-label="Back to home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button><h2>Match</h2><span></span></header>
+        <div class="group">
+          <div class="row"><label>Mode</label><div class="seg" data-key="format"><button data-v="singles">Singles</button><button data-v="doubles">Doubles</button></div></div>
+          <div class="row"><label>Opponent</label><div class="seg" data-key="difficulty"><button data-v="casual">Casual</button><button data-v="standard">Standard</button><button data-v="pro">Pro</button></div></div>
+          <div class="row"><label>Points</label><div class="seg" data-key="points"><button data-v="11">11</button><button data-v="15">15</button><button data-v="21">21</button></div></div>
+        </div>
+        <h3>Venue</h3>
+        <div class="picks places" id="venuePicks" role="group" aria-label="Choose a venue"></div>
+      </div>
+    </section>
+    <section id="settings" class="page" hidden>
+      <div class="page-in">
+        <header class="topbar"><button class="icon-btn" data-go="menu" aria-label="Back to home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button><h2>Settings</h2><span></span></header>
+        <h3>Controls</h3>
+        <div class="group">
+          <div class="row"><label>Racket hand</label><div class="seg" data-key="lefty"><button data-v="false">Right</button><button data-v="true">Left</button></div></div>
+          <div class="row"><label>Movement sensitivity</label><div class="seg" data-key="sensitivity"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button></div></div>
+          <div class="row"><label>Return to centre<small>Walk back to base after each shot</small></label><button class="switch" role="switch" data-key="autoCentre" aria-label="Return to centre"><i></i></button></div>
+          <div class="row"><label>Haptic feedback<small id="hapticsNone" hidden>Not available in this browser</small></label><button class="switch" role="switch" data-key="haptics" aria-label="Haptic feedback"><i></i></button></div>
+        </div>
+        <h3>Display</h3>
+        <div class="group">
+          <div class="row"><label>Zoom</label><div class="seg" data-key="zoom"><button id="zoomOut" data-v="-1" aria-label="Zoom out">&minus;</button><button id="zoomPct" data-v="reset" aria-label="Zoom, tap to reset to 100%" aria-live="polite">100%</button><button id="zoomIn" data-v="1" aria-label="Zoom in">+</button></div></div>
+          <div class="row"><label>Art style</label><div class="seg" data-key="look"><button data-v="polished">Polished</button><button data-v="classic">Classic</button></div></div>
+        </div>
       </div>
     </section>
     <section id="how" class="sheet" hidden>
       <h2>How to play</h2>
-      <p><b>Move:</b> touch anywhere on the <span class="side-move">left</span> half and drag. Double-tap there to dash back to base, or turn on Auto-return to centre in Settings to walk back after each shot.</p>
+      <p><b>Move:</b> touch anywhere on the <span class="side-move">left</span> half and drag. Double-tap there to dash back to base, or turn on Return to centre in Settings to walk back after each shot.</p>
       <p><b>Hit:</b> swipe on the <span class="side-hit">right</span> half as the ring around the shuttle closes. Gold is a Perfect hit. Swinging a touch early is safer than late.</p>
       <table>
         <tr><td>Long swipe up</td><td>Clear (overhead) or lift (low)</td></tr>
@@ -81,7 +103,7 @@
       </table>
       <p>You can meet the shuttle from any side: overhead, forehand, backhand or underarm are picked from where it is. Tilt a swipe left or right to aim. Meet the shuttle high to attack; if it drops below your waist you can only defend. Let shots that are going out fall.</p>
       <p>The ring on the floor shows where the shuttle will land: lime when it's in, coral when it's going out. Play holding the phone either way: the view follows when you turn it. Zoom is in Settings.</p>
-      <p><b>Listen to your strings:</b> the higher the note, the better you timed it. A low, dull one is a mishit.</p>
+      <p><b>Listen to the hit:</b> the crisper it cracks, the better you timed it. A dull, woody knock is a mishit.</p>
       <p><b>Doubles:</b> you and a computer partner against two computer players, on the wide doubles court. Serve from your right court when your side's score is even, left when odd, to the player diagonally opposite; a doubles serve must land past the front service line and before the inner back line. Win a point on your serve and you switch courts and serve again; lose it and the serve passes over. After a lift your pair defends side by side; when you can hit down, one of you takes the net and the other the back. Your partner takes the shuttles nearer to them, but you can always step in.</p>
       <p><b>Keyboard:</b> WASD or arrows to move, drag with the mouse on the right half to hit.</p>
       <div class="buttons"><button id="howBack" class="primary">Got it</button></div>

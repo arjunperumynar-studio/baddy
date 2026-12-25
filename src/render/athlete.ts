@@ -2,19 +2,22 @@
  * A realistic player: a skinned model with its own animation clips (public/models/<name>.glb).
  * Clips are placed by hand each frame so a stroke's contact lands on the moment of the hit, then the
  * racket arm is bent the last bit so the strings meet the shuttle where the match says they did.
- * Loaded only when a realistic player is chosen in Settings.
+ * Loaded only when a realistic player is chosen on the Player page.
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Avatar, Pose } from './figure';
 import { STROKES, strokeAt, type Stroke } from './strokes';
 import type { AthleteId } from './style';
+import { Motion } from './motion';
 
 /** The models are life-size; a little larger reads better from the match camera. */
 const SCALE = 1.1;
 const BRIGHTEN = 1.5;
 /** Ground speed of the run clip at normal pace, m/s. */
 const RUN_PACE = 2.4;
+/** Radians of lean per m/s² of acceleration. */
+const LEAN = 0.014;
 const ARM = [['wrist.R', 0.5], ['lowerarm01.R', 0.9], ['upperarm01.R', 0.9], ['clavicle.R', 0.25]] as const;
 const ease = (u: number) => { const c = Math.max(0, Math.min(1, u)); return c * c * (3 - 2 * c); };
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -62,6 +65,9 @@ export class Athlete implements Avatar {
   private yaw = 0;
   private aim = 0;
   private shift = new THREE.Vector3();
+  private motion = new Motion();
+  private lean = new THREE.Vector3();
+  private tilt = new THREE.Euler();
   private bones = new Map<string, THREE.Object3D>();
   /** Bones changed after the clips are applied, with the clip's own rotation to put back. */
   private touched: { bone: THREE.Object3D; q: THREE.Quaternion }[] = [];
@@ -150,7 +156,9 @@ export class Athlete implements Avatar {
     dt = Math.min(dt, 0.1);
     this.root.position.set(b.x, 0, b.z);
     this.root.rotation.y = facing === 1 ? 0 : Math.PI;
-    const sp = Math.hypot(b.vx, b.vz), fwd = -b.vz * facing, right = b.vx * facing;
+    const mo = this.motion;
+    mo.update(b, dt);
+    const sp = Math.hypot(mo.vx, mo.vz), fwd = -mo.vz * facing, right = mo.vx * facing;
     const since = t - b.swingT;
     const until = b.prepT !== undefined && b.prepT > 0 ? b.prepT - t : null;
     const kind = b.kind ?? 'overhead';
@@ -173,7 +181,7 @@ export class Athlete implements Avatar {
       m.action.setEffectiveWeight(m.weight);
     }
     this.loco += ((want ? 0 : 1) - this.loco) * k;
-    this.pace += (clamp((sp - 0.3) / 1.2, 0, 1) - this.pace) * (1 - Math.exp(-dt * 12));
+    this.pace += (clamp((sp - 0.5) / 1.5, 0, 1) - this.pace) * (1 - Math.exp(-dt * 12));
     this.ready.setEffectiveWeight(this.loco * (1 - this.pace));
     this.run.setEffectiveWeight(this.loco * this.pace);
 
@@ -181,7 +189,7 @@ export class Athlete implements Avatar {
     const back = fwd < -0.35 * sp;
     const loop = (act: THREE.AnimationAction, d: number) => { const len = act.getClip().duration; act.time = ((act.time + d) % len + len) % len; };
     loop(this.ready, dt);
-    loop(this.run, dt * clamp(sp / RUN_PACE, 0.6, 1.8) * (back ? -1 : 1));
+    loop(this.run, dt * clamp(sp / RUN_PACE, 0.4, 2) * (back ? -1 : 1));
     const heading = sp < 0.3 ? 0 : back ? Math.atan2(right, -fwd) : Math.atan2(-right, fwd);
     this.yaw += (clamp(heading, -1.15, 1.15) * this.pace * this.loco - this.yaw) * (1 - Math.exp(-dt * 10));
 
@@ -204,7 +212,10 @@ export class Athlete implements Avatar {
     }
     this.shift.lerp(this.a, 1 - Math.exp(-dt * (hit ? 32 : 16)));
     this.model.position.copy(this.shift);
-    this.model.rotation.y = Math.PI + this.yaw;
+    // Lean into a push-off and back against a stop, from the feet.
+    this.a.set(-mo.az * facing, 0, mo.ax * facing).multiplyScalar(-LEAN * (hit ? 0.4 : 1)).clampLength(0, 0.24);
+    this.lean.lerp(this.a, 1 - Math.exp(-dt * 12));
+    this.model.quaternion.setFromEuler(this.tilt.set(this.lean.x, 0, this.lean.z)).multiply(this.q.setFromAxisAngle(UP, Math.PI + this.yaw));
     this.root.updateMatrixWorld(true);
     if (Math.abs(this.yaw) > 0.01) this.turn(this.bone('spine04'), UP, -this.yaw * 0.7);
 

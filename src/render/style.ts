@@ -42,7 +42,7 @@ export const VENUE: Venue = readVenue();
 /**
  * Who you play as. 'cartoon' is the chibi in the peach kit. The others are realistic models: picking
  * one makes the whole match realistic, with the rest of the cast as partner and opponents and a
- * matching crowd. Their files are fetched only then. From ?player=… in the URL, else the Your player setting.
+ * matching crowd. Their files are fetched only then. From ?player=… in the URL, else the one picked on the Player page.
  */
 export const ATHLETES = ['tourpro', 'smasher', 'operator', 'sprinter'] as const;
 export type AthleteId = typeof ATHLETES[number];

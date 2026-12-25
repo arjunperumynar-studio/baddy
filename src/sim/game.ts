@@ -54,9 +54,9 @@ export interface Level {
 }
 
 export const LEVELS: Record<Difficulty, Level> = {
-  casual: { window: 0.15, perfect: 0.05, aiSpeed: 3.5, aiReact: 0.34, aiError: 0.85, aiLeave: 0.4, aiBlunder: 0.07, assist: 'snap', reach: 2.1, preview: true, overhit: false },
-  standard: { window: 0.09, perfect: 0.03, aiSpeed: 4.3, aiReact: 0.24, aiError: 0.55, aiLeave: 0.75, aiBlunder: 0.035, assist: 'free', reach: 1.75, preview: true, overhit: false },
-  pro: { window: 0.05, perfect: 0.015, aiSpeed: 5.0, aiReact: 0.16, aiError: 0.3, aiLeave: 0.95, aiBlunder: 0.015, assist: 'free', reach: 1.4, preview: false, overhit: true },
+  casual: { window: 0.15, perfect: 0.05, aiSpeed: 3.7, aiReact: 0.34, aiError: 0.85, aiLeave: 0.4, aiBlunder: 0.07, assist: 'snap', reach: 2.1, preview: true, overhit: false },
+  standard: { window: 0.09, perfect: 0.03, aiSpeed: 4.9, aiReact: 0.24, aiError: 0.55, aiLeave: 0.75, aiBlunder: 0.035, assist: 'free', reach: 1.75, preview: true, overhit: false },
+  pro: { window: 0.05, perfect: 0.015, aiSpeed: 5.4, aiReact: 0.16, aiError: 0.3, aiLeave: 0.95, aiBlunder: 0.015, assist: 'free', reach: 1.4, preview: false, overhit: true },
 };
 
 /** Horizontal reach from the body to the contact point, metres. */
@@ -97,7 +97,32 @@ const MAX_CONTACT_H = 2.9;
 /** Doubles long service line: 0.76 m inside the back line. */
 const DOUBLES_LONG_SERVE = COURT.halfL - 0.76;
 const BASE_Z = 3.3;
-const RUN_SPEED = 5.2;
+/** Top running speed, m/s. */
+const RUN_SPEED = 5.9;
+/** Players push off and brake at these rates, m/s², so a run builds up and takes a step to stop. */
+const RUN_ACCEL = 18;
+const RUN_BRAKE = 28;
+/** The burst of a double-tap dash. */
+const DASH_ACCEL = 40;
+
+/** Moves a body's velocity towards the one wanted, no faster than legs can push or brake. */
+function accelerate(b: Body, tx: number, tz: number, agility: number, push = RUN_ACCEL) {
+  const dx = tx - b.vx, dz = tz - b.vz, d = Math.hypot(dx, dz);
+  if (d < 1e-6) return;
+  // Slowing down or turning back is braking; anything else is pushing off.
+  const braking = dx * b.vx + dz * b.vz < 0;
+  const dv = Math.min(d * Math.min(1, DT * 24), Math.max(push, braking ? RUN_BRAKE : 0) * agility * DT);
+  b.vx += (dx / d) * dv; b.vz += (dz / d) * dv;
+}
+
+/** Seconds to cover `d` metres from a standing start. */
+const runTime = (d: number, top: number, agility: number) => {
+  const a = RUN_ACCEL * agility;
+  return d < (top * top) / (2 * a) ? Math.sqrt((2 * d) / a) : d / top + top / (2 * a);
+};
+
+/** The fastest a body can be going `d` metres from where it means to stop. */
+const arrive = (d: number, vmax: number) => Math.min(vmax, d * 8, Math.sqrt(2 * RUN_BRAKE * 0.7 * d));
 
 export interface Body {
   x: number; z: number; vx: number; vz: number;
@@ -797,10 +822,9 @@ export class Game {
           const h = this.format === 'doubles' ? this.home(pl) : { x: P.x * 0.1, z: s * BASE_Z };
           const dx = h.x - P.x, dz = h.z - P.z, d = Math.hypot(dx, dz);
           const v = pl.dashing ? 9 : 2;
-          if (d > 0.08) { tx = (dx / d) * Math.min(v, d * 6); tz = (dz / d) * Math.min(v, d * 6); } else pl.dashing = false;
+          if (d > 0.08) { tx = (dx / d) * arrive(d, v); tz = (dz / d) * arrive(d, v); } else pl.dashing = false;
         }
-        const k = Math.min(1, DT * 18);
-        P.vx += (tx - P.vx) * k; P.vz += (tz - P.vz) * k;
+        if (!dv) accelerate(P, tx, tz, pl.stats.speed, pl.dashing ? DASH_ACCEL : RUN_ACCEL);
         P.x += P.vx * DT; P.z += P.vz * DT;
       }
       P.x = clamp(P.x, -3.3, 3.3);
@@ -897,10 +921,9 @@ export class Game {
       tx = h.x; tz = h.z; vmax = sp * 0.7;
     }
     const dx = tx - body.x, dz = tz - body.z, d = Math.hypot(dx, dz);
-    const v = Math.min(vmax, d * 8);
+    const v = arrive(d, vmax);
     const wx = d > 0.01 ? (dx / d) * v : 0, wz = d > 0.01 ? (dz / d) * v : 0;
-    const k = Math.min(1, DT * 14);
-    body.vx += (wx - body.vx) * k; body.vz += (wz - body.vz) * k;
+    accelerate(body, wx, wz, pl.stats.speed);
     body.x += body.vx * DT; body.z += body.vz * DT;
   }
 
@@ -915,7 +938,7 @@ export class Game {
       const q = pts[i]!;
       if (q.z * s < 0.25 || q.y < 0.15 || q.y > MAX_CONTACT_H - 0.05) continue;
       const ti = (i + 1) * DT;
-      const need = Math.max(0, hdist(q, body) - REACH * 0.6) / (this.level.aiSpeed * pl.stats.speed);
+      const need = runTime(Math.max(0, hdist(q, body) - REACH * 0.6), this.level.aiSpeed * pl.stats.speed, pl.stats.speed) + 0.05;
       const plan = { t: this.t + ti, pos: q, leave: false, done: false };
       if (need <= ti) {
         const score = Math.min(q.y, 2.6) - ti * 0.4;
