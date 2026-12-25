@@ -5,6 +5,7 @@
  * small canvas, which goes with the page.
  */
 import * as THREE from 'three';
+import { BARE, CLOSED, END, LENGTH, START, vaneGeometry } from './feather';
 
 export interface Feathers { color: string; /** 0 to 1: how much of the feather is dyed. */ fill: number }
 interface Options {
@@ -17,39 +18,9 @@ interface Options {
 }
 
 const COUNT = 16, STEP = (2 * Math.PI) / COUNT;
-/** Half angle of the closed shuttle, and where a feather starts and ends, measured from the cone's point. */
-const CLOSED = (21.2 * Math.PI) / 180, START = 3.05, END = 9.45, LENGTH = END - START;
-/** The vane starts this far up the quill. */
-const BARE = 0.42;
 /** Seconds to open or close. */
 const TURN = 0.9;
 const { clamp, lerp } = THREE.MathUtils;
-
-/** Half the vane's width, from its foot (0) to its tip (1). */
-function halfWidth(v: number) {
-  const tip = v > 0.86 ? Math.sqrt(Math.max(0, 1 - ((v - 0.86) / 0.14) ** 2 * 0.93)) : 1;
-  return 0.71 * Math.min(1, v / 0.16) ** 0.55 * (0.84 + 0.16 * v) * tip;
-}
-
-function vaneGeometry() {
-  const rows = 48, cols = 8, height = LENGTH * (1 - BARE);
-  const pos: number[] = [], uv: number[] = [], index: number[] = [];
-  for (let r = 0; r <= rows; r++) for (let c = 0; c <= cols; c++) {
-    const v = r / rows, u = (c / cols) * 2 - 1, w = halfWidth(v);
-    pos.push(u * w, v * height, -0.12 * u * u * w - 0.1 * v * v + 0.02);
-    uv.push(0.5 + (u * w) / 1.6, v);
-  }
-  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-    const a = r * (cols + 1) + c, b = a + cols + 1;
-    index.push(a, a + 1, b, a + 1, b + 1, b);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(index);
-  g.computeVertexNormals();
-  return g;
-}
 
 /** A cream feather dyed up to `fill`, with barbs running up and out from the quill. */
 function vaneTexture({ color, fill }: Feathers, seed: number) {

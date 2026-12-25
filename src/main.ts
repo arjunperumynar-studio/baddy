@@ -3,13 +3,15 @@ import { EARLY, Game, type Settings, type SwingRead } from './sim/game';
 import { SHOTS, type Swipe } from './sim/shots';
 import { Scene } from './render/scene';
 import { DEFAULT_SENSITIVITY, Input, isSensitivity, stickRadius, type Sensitivity } from './ui/input';
-import { buzz, canBuzz, haptics, setSound, sfx, unlockAudio } from './ui/audio';
+import { buzz, canBuzz, haptics, setSound, sfx, unlockAudio, wakeAudio } from './ui/audio';
+import { HOME_OPTIONS, HomeScroller } from './ui/home';
+import { ShuttleHome } from './render/shuttleHome';
 import { DEFAULT_ZOOM, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, cleanZoom, zoomDistance } from './ui/zoom';
 import { playSplash } from './ui/splash';
 import { closeProfile, openProfile, openShots } from './ui/profile';
-import { Tally, addMatch, loadRecord, saveRecord } from './ui/record';
+import { Tally, addMatch, loadRecord, saveRecord, summary } from './ui/record';
 import type { Stage } from './render/stage';
-import { CAST_KEY, PLAYER_KEY, STYLE, STYLE_KEY, VENUE, VENUES, VENUE_KEY, readAthlete, readCast, type Cast, type PlayerLook } from './render/style';
+import { CAST_KEY, HOME_KEY, PLAYER_KEY, STYLE, STYLE_KEY, VENUE, VENUES, VENUE_KEY, readAthlete, readCast, readHome, type Cast, type HomeStyle, type PlayerLook } from './render/style';
 import { CHARACTERS, STAT_BARS, VENUE_NAMES, character, lineup, playerPicture, statBar, venuePicture } from './ui/roster';
 
 // Changing the venue or art style reloads the page; the opening doesn't play again for that.
@@ -101,13 +103,37 @@ function setCast(to: Cast) {
   applyPlayer();
 }
 
+// ------------------------------------------------------------------ home
+let home: HomeStyle = readHome(), scroller: HomeScroller | null = null;
+/** Puts up the chosen home screen: the scrolling shuttle, or buttons over a live rally. */
+function setHome(to: HomeStyle) {
+  home = to;
+  $('menu').dataset.home = home;
+  if (home === 'shuttle' && !scroller) {
+    const spot = document.querySelector('.home-spot')!, shuttle = new ShuttleHome(HOME_OPTIONS, () => spot.getBoundingClientRect());
+    shuttle.still = calm.matches;
+    calm.addEventListener('change', () => { shuttle.still = calm.matches; });
+    scroller = new HomeScroller($('homeShuttle'), shuttle, {
+      tap: () => { wakeAudio(); sfx.tap(); },
+      open: (id) => { if (state === 'menu') { if (id === 'play') startMatch(); else go(id); } },
+      passed: () => { sfx.tick(); buzz(5); },
+    });
+    shuttleHome = shuttle;
+  }
+  scene.home = home === 'shuttle' ? shuttleHome : null;
+}
+let shuttleHome: ShuttleHome | null = null;
+// A browser only lets sound start from a touch, so the first one on home readies it for the scroll's ticks.
+$('homeShuttle').addEventListener('pointerup', wakeAudio);
+setHome(home);
+
 // ------------------------------------------------------------------ menus
 // Court lighting is always Soft (the Normal and Bright options were removed).
 scene.setLighting('soft');
 function syncSeg() {
   for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
-    const k = seg.dataset.key as keyof AppSettings | 'look' | 'cast';
-    const cur = k === 'look' ? STYLE : k === 'cast' ? cast : String(settings[k]);
+    const k = seg.dataset.key as keyof AppSettings | 'look' | 'cast' | 'home';
+    const cur = k === 'look' ? STYLE : k === 'cast' ? cast : k === 'home' ? home : String(settings[k]);
     for (const b of seg.querySelectorAll<HTMLButtonElement>('button')) b.classList.toggle('on', cur === b.dataset.v);
   }
   for (const sw of document.querySelectorAll<HTMLElement>('[role=switch]')) sw.setAttribute('aria-checked', String(settings[sw.dataset.key as Switch]));
@@ -115,7 +141,12 @@ function syncSeg() {
   $<HTMLImageElement>('homePlayer').src = playerPicture(player);
   $('homePlayerName').textContent = character(player).name;
   $<HTMLImageElement>('homeVenue').src = venuePicture(VENUE);
-  $('homeMatch').textContent = `${settings.format === 'doubles' ? 'Doubles' : 'Singles'} to ${settings.points}`;
+  const format = `${settings.format === 'doubles' ? 'Doubles' : 'Singles'} to ${settings.points}`;
+  $('homeMatch').textContent = format;
+  scroller?.note('play', format);
+  scroller?.note('player', character(player).name);
+  scroller?.note('match', `${VENUE_NAMES[VENUE]}, ${settings.difficulty} opponent${settings.format === 'doubles' ? 's' : ''}`);
+  scroller?.note('settings', 'Controls and display');
   $('zoomPct').textContent = `${settings.zoom}%`;
   $<HTMLButtonElement>('zoomOut').disabled = settings.zoom <= ZOOM_MIN;
   $<HTMLButtonElement>('zoomIn').disabled = settings.zoom >= ZOOM_MAX;
@@ -136,6 +167,7 @@ for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
     // The art style is a feature flag read at start-up, so switching it reloads with the new look.
     if (k === 'look') { if (v !== STYLE) restartWith(STYLE_KEY, v, 'settings'); return; }
     if (k === 'cast') setCast(v === 'cartoon' ? 'cartoon' : '3d');
+    if (k === 'home') { setHome(v === 'court' ? 'court' : 'shuttle'); try { localStorage.setItem(HOME_KEY, home); } catch { /* no storage */ } }
     if (k === 'zoom') settings.zoom = v === 'reset' ? DEFAULT_ZOOM : cleanZoom(settings.zoom + Number(v) * ZOOM_STEP);
     applySettings();
     save(); syncSeg();
@@ -271,6 +303,7 @@ function panels(which: string | null) {
   for (const id of ['menu', 'profile', 'shots', 'player', 'match', 'settings', 'how', 'paused', 'result']) show(id, id === which);
   if (which === 'how' && state === 'menu') show('menu', true);
   show('hud', state === 'play' || state === 'paused');
+  if (which === 'menu' && home === 'shuttle') { scroller?.note('profile', summary(record).style?.name ?? 'Your games and shots'); scroller?.back(); }
   if (which === 'player') openStage(); else if (stage) closeStage();
   closeProfile();
   if (which === 'profile') openProfile(record, () => calm.matches);
@@ -565,6 +598,7 @@ function resize() {
   scene.resize(W, H);
   const dpr = Math.min(devicePixelRatio, 2);
   fx.width = Math.round(W * dpr); fx.height = Math.round(H * dpr);
+  scroller?.measure();
 }
 addEventListener('resize', resize);
 resize();
@@ -573,7 +607,9 @@ let last = performance.now();
 function frame(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
-  if (state === 'play' || (state === 'menu' && !stage)) game.update(dt);
+  const atHome = state === 'menu' && !stage && home === 'shuttle';
+  if (state === 'play' || (state === 'menu' && !stage && !atHome)) game.update(dt);
+  if (atHome) scroller?.update(dt);
   if (state === 'menu' && game.mode === 'over') game = attract();
   handleEvents();
   footwork(dt);
