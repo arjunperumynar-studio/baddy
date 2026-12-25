@@ -4,9 +4,9 @@ import { speed, type V3 } from '../sim/physics';
 import { REACH, type Game } from '../sim/game';
 
 import { Arena, makeNet } from './arena';
-import { Figure } from './figure';
+import { Figure, type Avatar } from './figure';
 import { featherTexture } from './textures';
-import { polished } from './style';
+import { polished, type PlayerLook } from './style';
 
 // Sorbet: peach is you, lavender the opponent, mint means in, coral means out.
 const PEACH = 0xff9f90, LAV = 0xa58ee8, MINT = 0x3fbf8f, CORAL = 0xe8735f, INK = 0x3b2f4a;
@@ -25,12 +25,15 @@ export class Scene {
    * One figure per player slot, team p first. Partners wear their side's kit with their own skin
    * and hair, so the four read as two pairs. Slots a match doesn't use are hidden.
    */
-  private figs = [
+  private figs: Avatar[] = [
     new Figure({ shirt: PEACH, shorts: INK, skin: 0xe8b48f, hair: 0x2a1d14, shoes: 0xffffff, trim: 0xfffaf5, band: 0xfffaf5, eye: 0x8a5a3c, grip: 0xb8a4f0, accent: 0xb8a4f0 }, 0x8f76de),
     new Figure({ shirt: PEACH, shorts: INK, skin: 0x8d5a3b, hair: 0x5a3420, shoes: 0xffffff, trim: 0xfffaf5, eye: 0x5a3a2a, grip: 0xb8a4f0, accent: 0xb8a4f0 }, 0x8f76de),
     new Figure({ shirt: LAV, shorts: INK, skin: 0xa86f4c, hair: 0x111111, shoes: polished ? INK : 0xffffff, trim: 0xfffaf5, eye: 0x6a4fb0, grip: 0xffb3a7, accent: 0xffb3a7 }, CORAL),
     new Figure({ shirt: LAV, shorts: INK, skin: 0xf0c8a0, hair: 0x8a5a2b, shoes: polished ? INK : 0xffffff, trim: 0xfffaf5, eye: 0x4f7fb0, grip: 0xffb3a7, accent: 0xffb3a7 }, CORAL),
   ];
+  private cartoon = this.figs[0]!;
+  private athlete: Promise<Avatar> | null = null;
+  private player: PlayerLook = 'cartoon';
   private shuttle = new THREE.Group();
   private tmp = new THREE.Vector3();
   private shadow: THREE.Mesh;
@@ -95,6 +98,23 @@ export class Scene {
   toScreen(p: V3, w: number, h: number) {
     const v = new THREE.Vector3(p.x, p.y, p.z).project(this.camera);
     return { x: (v.x * 0.5 + 0.5) * w, y: (-v.y * 0.5 + 0.5) * h };
+  }
+
+  /**
+   * Swaps the look of your player. The realistic model is downloaded the first time it is asked
+   * for; the cartoon plays on until it is ready, and stays if it can't be loaded.
+   */
+  async setPlayer(look: PlayerLook) {
+    this.player = look;
+    let next = this.cartoon;
+    if (look === 'smasher') {
+      this.athlete ??= import('./athlete').then((m) => m.loadAthlete());
+      try { next = await this.athlete; } catch (e) { this.athlete = null; throw e; }
+    }
+    if (this.player !== look || this.figs[0] === next) return;
+    this.scene.remove(this.figs[0]!.root);
+    this.figs[0] = next;
+    this.scene.add(next.root);
   }
 
   kick(amount: number) { this.shake = Math.max(this.shake, amount); }

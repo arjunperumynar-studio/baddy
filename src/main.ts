@@ -6,7 +6,7 @@ import { DEFAULT_SENSITIVITY, Input, isSensitivity, stickRadius, type Sensitivit
 import { buzz, canBuzz, haptics, sfx, unlockAudio } from './ui/audio';
 import { DEFAULT_ZOOM, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, cleanZoom, zoomDistance } from './ui/zoom';
 import { playSplash } from './ui/splash';
-import { STYLE, STYLE_KEY, VENUE, VENUE_KEY } from './render/style';
+import { PLAYER_KEY, STYLE, STYLE_KEY, VENUE, VENUE_KEY, readPlayer, type PlayerLook } from './render/style';
 
 playSplash();
 
@@ -64,13 +64,25 @@ function applySettings() {
 }
 applySettings();
 
+/** Your player's look. The model can fail to download (first use offline): then the cartoon stays. */
+let player = readPlayer();
+function applyPlayer() {
+  $('playerNote').hidden = true;
+  scene.setPlayer(player).catch((e) => {
+    console.warn('Player model failed to load', e);
+    player = 'cartoon';
+    $('playerNote').hidden = false;
+    syncSeg();
+  });
+}
+
 // ------------------------------------------------------------------ menus
 // Court lighting is always Soft (the Normal and Bright options were removed).
 scene.setLighting('soft');
 function syncSeg() {
   for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
-    const k = seg.dataset.key as keyof AppSettings | 'look' | 'venue';
-    const cur = k === 'look' ? STYLE : k === 'venue' ? VENUE : String(settings[k]);
+    const k = seg.dataset.key as keyof AppSettings | 'look' | 'venue' | 'player';
+    const cur = k === 'look' ? STYLE : k === 'venue' ? VENUE : k === 'player' ? player : String(settings[k]);
     for (const b of seg.querySelectorAll<HTMLButtonElement>('button')) b.classList.toggle('on', cur === b.dataset.v);
   }
   $('zoomPct').textContent = `${settings.zoom}%`;
@@ -94,6 +106,13 @@ for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
     if (k === 'look') { if (v !== STYLE) { try { localStorage.setItem(STYLE_KEY, v); } catch { /* no storage */ } location.reload(); } return; }
     // So is the venue: the whole scene is built once.
     if (k === 'venue') { if (v !== VENUE) { try { localStorage.setItem(VENUE_KEY, v); } catch { /* no storage */ } location.reload(); } return; }
+    if (k === 'player') {
+      if (v === player) return;
+      player = v as PlayerLook;
+      try { localStorage.setItem(PLAYER_KEY, v); } catch { /* no storage */ }
+      applyPlayer(); syncSeg();
+      return;
+    }
     if (k === 'autoCentre') settings.autoCentre = v === 'true';
     if (k === 'haptics') settings.haptics = v === 'true';
     if (k === 'zoom') settings.zoom = v === 'reset' ? DEFAULT_ZOOM : cleanZoom(settings.zoom + Number(v) * ZOOM_STEP);
@@ -108,6 +127,7 @@ if (!canBuzz()) {
   $('hapticsNone').hidden = false;
 }
 syncSeg();
+applyPlayer();
 
 const show = (id: string, on: boolean) => { $(id).hidden = !on; };
 function panels(which: string | null) {

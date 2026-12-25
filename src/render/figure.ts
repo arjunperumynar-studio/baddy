@@ -24,6 +24,17 @@ export interface Pose {
   splitT?: number;
 }
 
+/** Anything that can stand in for a player in a match. */
+export interface Avatar {
+  root: THREE.Object3D;
+  /** Set while this player holds the shuttle to serve. */
+  holding: boolean;
+  /** World point the free hand points at (a high shuttle coming in), or null. */
+  track: THREE.Vector3 | null;
+  pose(b: Pose, t: number, facing: number, dt?: number): void;
+  handWorld(out: THREE.Vector3): THREE.Vector3;
+}
+
 export interface Look {
   shirt: number; shorts: number; skin: number; hair: number; shoes: number; trim?: number;
   /** Polished look only: iris colour, headband, wristband accent and racket grip. */
@@ -152,7 +163,7 @@ const LAY = 1.38;
 /** Free arm held out in front, shuttle in hand, before a serve. */
 const HOLD_X = 1.15, HOLD_Z = -0.15;
 
-export class Figure {
+export class Figure implements Avatar {
   root = new THREE.Group();
   private body = new THREE.Group();
   private legL = new THREE.Group();
