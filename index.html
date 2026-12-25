@@ -47,6 +47,7 @@
         <button class="home-next" aria-label="Next option"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7" /></svg></button>
         <button class="round help" data-go="how" aria-label="How to play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9.2a3 3 0 1 1 4.3 2.7c-.8.4-1.3 1-1.3 1.9v.4M12 17.6h0" /></svg></button>
       </div>
+      <button class="round me" data-go="profile" aria-label="Profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="3.7" /><path d="M4.8 20c.6-4 3.5-6 7.2-6s6.6 2 7.2 6" /></svg></button>
       <button class="round sound" role="switch" data-key="sound" aria-label="Sound effects"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.4L12 18.5V5.5L7.4 9.5z" /><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.5a7.8 7.8 0 0 1 0 11" /><path class="off" d="M16 9.7l4.6 4.6M20.6 9.7L16 14.3" /></svg></button>
       <nav class="home" aria-label="Home">
         <div class="home-cards">
@@ -71,6 +72,38 @@
         <div class="bio">
           <div id="bio" aria-live="polite"><h3 id="heroName"></h3><p id="heroAbout"></p><dl id="heroStats"></dl></div>
           <div class="dots" id="dots" aria-hidden="true"></div>
+        </div>
+      </div>
+    </section>
+    <section id="profile" class="page" hidden>
+      <div class="page-in">
+        <div class="hero">
+          <header class="topbar"><button class="icon-btn" data-go="menu" aria-label="Back to home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button><h2>Profile</h2><span></span></header>
+          <div class="style"><h3 id="styleName"></h3><p id="styleAbout"></p></div>
+          <div class="shuttle"><div id="feathers" role="img"></div><div id="fanLabels" aria-hidden="true" hidden></div><button id="flip" class="soft" hidden>Open out</button></div>
+        </div>
+        <div class="facts">
+          <button class="shot-card" data-go="shots"><span aria-live="polite"><b id="shotName"></b><small id="shotAbout"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>
+          <div class="pills" id="shotPills" role="group" aria-label="Choose a shot"></div>
+          <div class="mix"><div id="mix" aria-hidden="true"></div><div id="mixKey"></div></div>
+          <dl class="numbers"><div><dt>Games</dt><dd id="games"></dd></div><div><dt>Win rate</dt><dd id="winRate"></dd></div><div><dt>Best streak</dt><dd id="bestStreak"></dd></div></dl>
+          <div class="last"><span id="lastName"></span><span id="lastDots" role="img"></span><span><b id="lastWon"></b> won</span></div>
+          <button id="firstGame" class="start"><svg width="18" height="20" viewBox="0 0 18 20" aria-hidden="true"><path d="M2 2 L16 10 L2 18 Z"/></svg>Play</button>
+        </div>
+      </div>
+    </section>
+    <section id="shots" class="page" hidden>
+      <div class="page-in">
+        <header class="topbar"><button class="icon-btn" data-go="menu" aria-label="Back to profile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button><h2>Shots</h2><span></span></header>
+        <div class="one"><div><h3 id="oneName"></h3><p id="onePlayed"></p></div><strong id="oneShare"></strong></div>
+        <div class="map">
+          <svg id="court" viewBox="0 0 390 346" role="img"></svg>
+          <p id="mapNote"></p>
+          <div class="key"><span><i class="won"></i>Won the point</span><span><i class="back"></i>Came back</span><span><i class="missed"></i>Missed</span></div>
+        </div>
+        <div class="one-facts">
+          <dl class="numbers"><div><dt>Won outright</dt><dd id="oneWon"></dd></div><div><dt>To the left</dt><dd id="oneLeft"></dd></div><div><dt>To the right</dt><dd id="oneRight"></dd></div></dl>
+          <div class="pills" id="onePills" role="group" aria-label="Choose a shot"></div>
         </div>
       </div>
     </section>

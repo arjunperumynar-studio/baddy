@@ -4,12 +4,13 @@
  */
 import type { ShuttleHome, Rest } from '../render/shuttleHome';
 
-export type HomeId = 'play' | 'player' | 'match' | 'settings';
-/** What home offers, top to bottom. A new page (a profile, a shop) is one more entry here. */
+export type HomeId = 'play' | 'player' | 'match' | 'profile' | 'settings';
+/** What home offers, top to bottom. A new page (a shop, say) is one more entry here. */
 export const HOME_OPTIONS: ({ id: HomeId; name: string } & Rest)[] = [
   { id: 'play', name: 'Play', bg: '#ffb3a7', feather: '#ee6a55', lie: [0.62, -0.5], face: 0 },
   { id: 'player', name: 'Player', bg: '#c9b8f5', feather: '#7d63d6', lie: [1.4, 0.12], face: Math.PI },
   { id: 'match', name: 'Match', bg: '#a5e2c8', feather: '#1f9a6c', lie: [0.22, -1.12], face: 0 },
+  { id: 'profile', name: 'Profile', bg: '#fff0e6', feather: '#6a5580', lie: [0.35, 2.55], face: 0 },
   { id: 'settings', name: 'Settings', bg: '#ffdf94', feather: '#e09412', lie: [-1.02, 0.42], face: 0 },
 ];
 
@@ -60,7 +61,7 @@ export class HomeScroller {
     this.dots = HOME_OPTIONS.map(() => el('i'));
     root.querySelector('.home-rail')!.replaceChildren(...this.dots);
     this.next.addEventListener('click', () => this.goTo(this.current < this.rows.length - 1 ? this.current + 1 : 0));
-    this.list.addEventListener('scroll', () => { this.scrolled = this.list.scrollTop; this.moved = true; }, { passive: true });
+    this.list.addEventListener('scroll', () => { this.scrolled = this.list.scrollTop; if (Math.abs(this.scrolled - this.current * this.rowHeight) > this.rowHeight * 0.3) this.moved = true; }, { passive: true });
     this.spin();
   }
 
@@ -72,10 +73,7 @@ export class HomeScroller {
     const h = this.rows[0]!.offsetHeight;
     if (!h) return;
     this.rowHeight = h;
-    const moved = this.moved;
     this.list.scrollTop = this.scrolled = this.current * h;
-    // Putting the list back is not someone scrolling it.
-    requestAnimationFrame(() => { this.moved = moved; });
   }
 
   back() { this.busy = false; this.shuttle.back(); this.measure(); }

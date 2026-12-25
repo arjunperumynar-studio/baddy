@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { BARE, CLOSED, END, LENGTH, START, vaneGeometry } from './feather';
 import type { Region } from './stage';
 
 /** How the shuttle rests for one option, and the colours it brings. */
@@ -23,12 +24,8 @@ export const FEATHERS = 16;
 export const spacing = (options: number) => Math.max(1, Math.floor(FEATHERS / options));
 
 const TAU = Math.PI * 2;
-// The skirt is a cone with its point at the origin, opening up +y. Distances run along a quill from there, in centimetres.
-const LEAN = THREE.MathUtils.degToRad(21.2), FOOT = 3.05, TIP = 9.45, QUILL = TIP - FOOT;
-/** How far up the quill the vane starts, and how long it is. */
-const BARE = 0.42, VANE = QUILL * (1 - BARE);
 /** The balance point, a little below halfway because of the cork. */
-const MID = ((FOOT + TIP) / 2) * Math.cos(LEAN) - 0.9;
+const MID = ((START + END) / 2) * Math.cos(CLOSED) - 0.9;
 const FOV = 24;
 
 const clamp = THREE.MathUtils.clamp, mix = THREE.MathUtils.lerp, smooth = (a: number, b: number, v: number) => THREE.MathUtils.smoothstep(v, a, b);
@@ -161,22 +158,22 @@ export class ShuttleHome {
     };
     const matte = (color: string, roughness: number) => new THREE.MeshStandardMaterial({ color, roughness });
     const barbs = barbTexture(), vane = vaneGeometry(), plain: THREE.BufferGeometry[] = [], quills: THREE.BufferGeometry[] = [], threads: THREE.BufferGeometry[] = [];
-    const quill = new THREE.CylinderGeometry(0.035, 0.075, QUILL * 0.985, 8).translate(0, (QUILL * 0.985) / 2, 0);
-    const sl = Math.sin(LEAN), cl = Math.cos(LEAN), every = spacing(this.poses.length);
+    const quill = new THREE.CylinderGeometry(0.035, 0.075, LENGTH * 0.985, 8).translate(0, (LENGTH * 0.985) / 2, 0);
+    const sl = Math.sin(CLOSED), cl = Math.cos(CLOSED), every = spacing(this.poses.length);
     // Each vane is turned a little about its quill, so its edge tucks behind the next one.
-    const seat = new THREE.Matrix4().makeTranslation(0, QUILL * BARE, 0).multiply(new THREE.Matrix4().makeRotationY(0.17));
+    const seat = new THREE.Matrix4().makeTranslation(0, LENGTH * BARE, 0).multiply(new THREE.Matrix4().makeRotationY(0.17));
     for (let k = 0; k < FEATHERS; k++) {
       const s = Math.sin((k / FEATHERS) * TAU), c = Math.cos((k / FEATHERS) * TAU);
-      const place = new THREE.Matrix4().makeBasis(new THREE.Vector3(c, 0, -s), new THREE.Vector3(s * sl, cl, c * sl), new THREE.Vector3(s * cl, -sl, c * cl)).setPosition(s * sl * FOOT, cl * FOOT, c * sl * FOOT);
+      const place = new THREE.Matrix4().makeBasis(new THREE.Vector3(c, 0, -s), new THREE.Vector3(s * sl, cl, c * sl), new THREE.Vector3(s * cl, -sl, c * cl)).setPosition(s * sl * START, cl * START, c * sl * START);
       const blade = vane.clone().applyMatrix4(seat).applyMatrix4(place), pose = k % every === 0 ? this.poses[k / every] : undefined;
       if (pose) solid(blade, featherMaterial(barbs, pose.rest.feather, pose.level)); else plain.push(blade);
       quills.push(quill.clone().applyMatrix4(place));
-      for (const up of [0.95, 1.75]) threads.push(new THREE.CylinderGeometry(0.055, 0.055, ((FOOT + up) * TAU * sl * 1.04) / FEATHERS, 6).rotateZ(Math.PI / 2).translate(0, up, 0.03).applyMatrix4(place));
+      for (const up of [0.95, 1.75]) threads.push(new THREE.CylinderGeometry(0.055, 0.055, ((START + up) * TAU * sl * 1.04) / FEATHERS, 6).rotateZ(Math.PI / 2).translate(0, up, 0.03).applyMatrix4(place));
     }
     solid(mergeGeometries(plain), featherMaterial(barbs));
     solid(mergeGeometries(quills), matte('#dcc3ac', 0.5));
     solid(mergeGeometries(threads), matte('#ead7c6', 0.8));
-    const y = cl * FOOT, side: THREE.Vector2[] = [];
+    const y = cl * START, side: THREE.Vector2[] = [];
     for (let i = 0; i <= 16; i++) { const a = ((i / 16) * Math.PI) / 2; side.push(new THREE.Vector2(Math.sin(a) * 1.3, -1.05 - Math.cos(a) * 1.25)); }
     side.push(new THREE.Vector2(1.27, 0.12), new THREE.Vector2(1.16, 0.24), new THREE.Vector2(0, 0.24));
     solid(new THREE.LatheGeometry(side, 48).translate(0, y, 0), matte('#4a3c5d', 0.42));
@@ -189,28 +186,10 @@ function outline() {
   const pts: THREE.Vector3[] = [];
   for (let k = 0; k < 24; k++) {
     const s = Math.sin((k / 24) * TAU), c = Math.cos((k / 24) * TAU);
-    pts.push(new THREE.Vector3(s * 3.75, TIP * Math.cos(LEAN) + 0.1 - MID, c * 3.75));
-    for (const up of [-1, 0, 1]) pts.push(new THREE.Vector3(s * 1.3 * Math.cos(up), Math.cos(LEAN) * FOOT - 1.05 + up * 1.25 - MID, c * 1.3 * Math.cos(up)));
+    pts.push(new THREE.Vector3(s * 3.75, END * Math.cos(CLOSED) + 0.1 - MID, c * 3.75));
+    for (const up of [-1, 0, 1]) pts.push(new THREE.Vector3(s * 1.3 * Math.cos(up), Math.cos(CLOSED) * START - 1.05 + up * 1.25 - MID, c * 1.3 * Math.cos(up)));
   }
   return pts;
-}
-
-/** One vane, standing on its lower edge: cupped across, bowed along, with a rounded tip. */
-function vaneGeometry() {
-  const rows = 48, cols = 8, pos: number[] = [], uv: number[] = [], idx: number[] = [];
-  const half = (v: number) => 0.71 * Math.pow(Math.min(1, v / 0.16), 0.55) * (0.84 + 0.16 * v) * (v > 0.86 ? Math.sqrt(Math.max(0, 1 - ((v - 0.86) / 0.14) ** 2 * 0.93)) : 1);
-  for (let r = 0; r <= rows; r++) for (let c = 0; c <= cols; c++) {
-    const v = r / rows, u = (c / cols) * 2 - 1, w = half(v);
-    pos.push(u * w, v * VANE, -0.12 * u * u * w - 0.1 * v * v + 0.02);
-    uv.push(0.5 + (u * w) / 1.6, v);
-  }
-  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const a = r * (cols + 1) + c, b = a + cols + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  return g;
 }
 
 /** Fine barbs, running up and out from the quill. */
