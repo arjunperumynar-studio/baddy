@@ -16,6 +16,8 @@ const SCALE = 1.1;
 const BRIGHTEN = 1.5;
 /** Ground speed of the run clip at normal pace, m/s. */
 const RUN_PACE = 2.4;
+/** Metres covered by one cycle of the walk clip, and by one of the run clip off court. */
+const WALK_STRIDE = 1.19, RUN_STRIDE = 1.9;
 /** Radians of lean per m/s² of acceleration. */
 const LEAN = 0.014;
 const ARM = [['wrist.R', 0.5], ['lowerarm01.R', 0.9], ['upperarm01.R', 0.9], ['clavicle.R', 0.25]] as const;
@@ -57,6 +59,10 @@ export class Athlete implements Avatar {
   private mixer: THREE.AnimationMixer;
   private ready: THREE.AnimationAction;
   private run: THREE.AnimationAction;
+  /** Off court, on the Player page. */
+  private idle: THREE.AnimationAction;
+  private walk: THREE.AnimationAction;
+  private gait = { walk: 0, run: 0 };
   /** Two takes of each stroke, so a stroke can blend into another go at itself. */
   private takes: Take[] = [];
   private take: Take | null = null;
@@ -75,7 +81,7 @@ export class Athlete implements Avatar {
   private sweet = new THREE.Vector3();
   /** Where each stroke's own contact is, in the body's frame. */
   private natural = new Map<Stroke, THREE.Vector3>();
-  private shadow: THREE.Mesh;
+  readonly shadow: THREE.Mesh;
   private a = new THREE.Vector3();
   private b = new THREE.Vector3();
   private c = new THREE.Vector3();
@@ -114,6 +120,8 @@ export class Athlete implements Avatar {
     };
     this.ready = action('Ready');
     this.run = action('Run');
+    this.idle = action('Idle');
+    this.walk = action('Walk');
     for (const stroke of Object.keys(STROKES) as Stroke[]) {
       for (const copy of [false, true]) this.takes.push({ stroke, action: action(stroke, copy), weight: 0 });
     }
@@ -150,6 +158,21 @@ export class Athlete implements Avatar {
     this.q.setFromAxisAngle(this.c.copy(axis).applyQuaternion(this.qp.invert()), angle);
     bone.quaternion.premultiply(this.q);
     bone.updateMatrixWorld(true);
+  }
+
+  stroll(step: number, dt: number) {
+    const v = dt > 0 ? step / dt : 0, g = this.gait, k = 1 - Math.exp(-dt * 12);
+    // A wide screen has to be crossed quickly, and past a brisk walk that is a jog.
+    const jog = clamp((v - 2.9) / 0.8, 0, 1);
+    g.walk += (clamp(v / 0.7, 0, 1) * (1 - jog) - g.walk) * k;
+    g.run += (jog - g.run) * k;
+    const on = (a: THREE.AnimationAction, weight: number, d: number) => {
+      a.setEffectiveWeight(weight).time = (a.time + d) % a.getClip().duration;
+    };
+    on(this.idle, 1 - g.walk - g.run, dt);
+    on(this.walk, g.walk, step / WALK_STRIDE * this.walk.getClip().duration);
+    on(this.run, g.run, step / RUN_STRIDE * this.run.getClip().duration);
+    this.mixer.update(0);
   }
 
   pose(b: Pose, t: number, facing: number, dt = 1 / 60) {

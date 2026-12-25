@@ -29,13 +29,14 @@ Same setup as Crates and Tilecraft (Vite, `base: './'`, the build-time service w
 | `src/render/fans.ts` | The polished crowd: instanced chibi fans with knit tops, faces, six hair styles, props (fan flags, foam fingers, balloons, signs) and cheering arms |
 | `src/render/arena.ts` | The venue: a warehouse tournament hall with a show court, practice courts with players drilling, stands with an instanced crowd that cheers long rallies, ad boards, umpire's chair, trusses and lights |
 | `src/render/figure.ts` | Chibi players: the racket is aimed at the real contact point and turned through an overhead, forehand, backhand, underarm or diving stroke |
+| `src/render/stage.ts` | The Player page's scene: the chosen character, and the walk off and on when it changes |
 | `src/render/athlete.ts`, `src/render/strokes.ts` | The realistic players (Player page: Tour pro, Smasher, Operator or Sprinter; Cartoon by default). Picking one casts the others as partner and opponents. Each is a skinned model in `public/models/` with a clip for each stroke. `strokes.ts` lines each clip's contact up with the hit, and the racket arm is bent to meet the shuttle. Downloaded only when chosen |
 | `src/render/motion.ts` | How a player is really moving, for the legs and the lean, so nobody runs on the spot |
 | `src/render/people.ts` | The realistic crowd and umpire, shown with the realistic players: eight low-poly people as instanced meshes, with arms raised in the vertex shader |
 | `src/render/textures.ts` | Court mats, concrete, maple planks, cladding, windows, boards, feathers, kit cloth, strings and net mesh, drawn on canvases at start-up |
 | `src/render/style.ts` | The art-style feature flag: Polished (default) or Classic; also the venue and player choices |
 | `src/ui/input.ts` | Split-screen touch: floating joystick, double-tap dash, swipe capture. WASD or arrows on a keyboard |
-| `src/ui/roster.ts` | The characters and venues offered on the Player and Match pages; stats or prices would go here |
+| `src/ui/roster.ts` | The characters (summary, stats) and venues offered on the Player and Match pages; prices would go here |
 | `src/ui/audio.ts` | Synthesised sounds: racket hits are short knocks that get crisper with better timing (`strikeSound`, `hitPitch`), shoes, landing, applause; and the haptic buzz |
 | `src/ui/zoom.ts` | The Zoom setting: 60% to 160%, 100% by default |
 | `src/main.ts` | Menus, HUD, the timing ring, the power and timing readout, game loop and service worker registration |
@@ -90,9 +91,12 @@ The app opens on a short animated sequence on Sorbet ink (`src/ui/splash.ts`): t
 drops in, the mark tips to its lean and "shuttl" rises. Tap to skip; reduced-motion users get a quick fade.
 
 The menu is the live attract-mode rally with separate floating buttons: a Player card and a Match card, then Play
-between Help and Settings. Each opens a page of its own (`.page` in `index.html`) with a back arrow. Player is the
-character picker, Match has mode, opponent, points and venue, and Settings has three tabs: Controls, Feedback (sound, haptics) and Display. A character's summary and optional `stats` live
-in `src/ui/roster.ts`; stats show as bars under the summary once a character has any. Any element
+between Help and Settings. Each opens a page of its own (`.page` in `index.html`) with a back arrow. Player shows the
+character standing on a stage of their own (`src/render/stage.ts`, drawn on the match's canvas in place of the match): swiping, the
+chevrons or the arrow keys walk them off and the next one on, using the `Idle` and `Walk` clips in each model. Match has mode, opponent,
+points and venue. Settings has three panels side by side, Controls, Feedback (sound, haptics) and Display, swiped or picked by tab. A
+character's summary, backdrop and stats live in `src/ui/roster.ts`. Stats are real multipliers for the match (`lineup()` gives every
+player in it their character's), each set adds up to 3, and the cartoon is even at 1. Any element
 with `data-go="page"` opens that page, so a new one (a shop, say) needs a section, a card and its id in `panels()`.
 Changing the venue or art style reloads and comes back to the same page. In the polished look the players' parts have rounded rims and thin, soft plum outlines. Tips show in a floating card at the bottom during play, and the `?` button opens How to
 play as a bottom sheet. Zoom is a percentage in Settings (tap the number to reset to 100%); there is no pinch or wheel zoom.
@@ -101,7 +105,7 @@ to (`autoCentre` in `src/sim/game.ts`). The double-tap dash works either way.
 Your hits sound crisper the better they are timed: a mishit is a dull knock around 420 Hz, a Perfect a bright crack
 around 1500 Hz. Other players' hits play one quieter middle sound. A Perfect smash gives the screen a slight shake (not with reduced motion on).
 Haptic feedback (on by default) uses `navigator.vibrate`, which Safari on iPhone lacks; the row says so there.
-Movement sensitivity (1 to 5, default 3) sets how far the thumb travels to reach full running speed; top speed
+Sensitivity (1 to 5, default 3) sets how far the thumb travels to reach full running speed; top speed
 and the dead zone are the same at every level (`readStick` in `src/ui/input.ts`).
 Early swings get 1.5 times the window of late ones (`EARLY` in `src/sim/game.ts`).
 Venue (Settings) picks the hall, Glasshouse, Lanterns, Rooftop or Seaside; like Look it is read at start-up
