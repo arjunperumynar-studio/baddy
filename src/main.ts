@@ -3,7 +3,7 @@ import { EARLY, Game, type Settings, type SwingRead } from './sim/game';
 import { SHOTS, type Swipe } from './sim/shots';
 import { Scene } from './render/scene';
 import { DEFAULT_SENSITIVITY, Input, isSensitivity, stickRadius, type Sensitivity } from './ui/input';
-import { buzz, canBuzz, haptics, sfx, unlockAudio } from './ui/audio';
+import { buzz, canBuzz, haptics, setSound, sfx, unlockAudio } from './ui/audio';
 import { DEFAULT_ZOOM, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, cleanZoom, zoomDistance } from './ui/zoom';
 import { playSplash } from './ui/splash';
 import { PLAYER_KEY, STYLE, STYLE_KEY, VENUE, VENUES, VENUE_KEY, readPlayer, type PlayerLook } from './render/style';
@@ -20,10 +20,13 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const KEY = 'baddy.settings.v1';
 
 /** The match settings plus the ones only this device's controls need. */
-type AppSettings = Settings & { sensitivity: Sensitivity; autoCentre: boolean; haptics: boolean; zoom: number };
+type AppSettings = Settings & { sensitivity: Sensitivity; autoCentre: boolean; haptics: boolean; sound: boolean; zoom: number };
+
+/** The settings that are simply on or off. */
+type Switch = 'autoCentre' | 'haptics' | 'sound';
 
 function loadSettings(): AppSettings {
-  const d: AppSettings = { points: 11, difficulty: 'standard', lefty: false, format: 'singles', sensitivity: DEFAULT_SENSITIVITY, autoCentre: false, haptics: true, zoom: DEFAULT_ZOOM };
+  const d: AppSettings = { points: 11, difficulty: 'standard', lefty: false, format: 'singles', sensitivity: DEFAULT_SENSITIVITY, autoCentre: false, haptics: true, sound: true, zoom: DEFAULT_ZOOM };
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<AppSettings>;
     if (s.points === 11 || s.points === 15 || s.points === 21) d.points = s.points;
@@ -33,6 +36,7 @@ function loadSettings(): AppSettings {
     if (isSensitivity(s.sensitivity)) d.sensitivity = s.sensitivity;
     if (typeof s.autoCentre === 'boolean') d.autoCentre = s.autoCentre;
     if (typeof s.haptics === 'boolean') d.haptics = s.haptics;
+    if (typeof s.sound === 'boolean') d.sound = s.sound;
     d.zoom = cleanZoom(s.zoom);
   } catch { /* no storage */ }
   return d;
@@ -64,6 +68,7 @@ function applySettings() {
   input.lefty = settings.lefty;
   input.sensitivity = settings.sensitivity;
   haptics.on = settings.haptics;
+  setSound(settings.sound);
   scene.zoom = zoomDistance(settings.zoom);
 }
 applySettings();
@@ -89,13 +94,20 @@ function syncSeg() {
     const cur = k === 'look' ? STYLE : String(settings[k]);
     for (const b of seg.querySelectorAll<HTMLButtonElement>('button')) b.classList.toggle('on', cur === b.dataset.v);
   }
-  for (const sw of document.querySelectorAll<HTMLElement>('.switch')) sw.setAttribute('aria-checked', String(settings[sw.dataset.key as 'autoCentre' | 'haptics']));
+  for (const sw of document.querySelectorAll<HTMLElement>('.switch')) sw.setAttribute('aria-checked', String(settings[sw.dataset.key as Switch]));
   for (const b of document.querySelectorAll<HTMLElement>('.pick')) b.setAttribute('aria-pressed', String(b.dataset.v === player || b.dataset.v === VENUE));
   const me = CHARACTERS.find((c) => c.id === player)!;
   $<HTMLImageElement>('heroImg').src = $<HTMLImageElement>('homePlayer').src = playerPicture(me.id);
   $('heroName').textContent = $('homePlayerName').textContent = me.name;
   $('heroLine').textContent = me.line;
-  $('castNote').hidden = player === 'cartoon';
+  $('heroAbout').textContent = me.about;
+  const stats = $('heroStats');
+  stats.hidden = !me.stats;
+  stats.replaceChildren(...(me.stats ?? []).flatMap(([label, value]) => {
+    const dt = document.createElement('dt'), dd = document.createElement('dd');
+    dt.textContent = label; dd.style.setProperty('--v', `${value}%`); dd.setAttribute('aria-label', String(value));
+    return [dt, dd];
+  }));
   $<HTMLImageElement>('homeVenue').src = venuePicture(VENUE);
   $('homeMatch').textContent = `${settings.format === 'doubles' ? 'Doubles' : 'Singles'} to ${settings.points}`;
   $('zoomPct').textContent = `${settings.zoom}%`;
@@ -124,13 +136,39 @@ for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
 }
 for (const sw of document.querySelectorAll<HTMLElement>('.switch')) {
   sw.addEventListener('click', () => {
-    const k = sw.dataset.key as 'autoCentre' | 'haptics';
+    const k = sw.dataset.key as Switch;
     settings[k] = !settings[k];
     applySettings();
     if (k === 'haptics') buzz(20);
+    if (k === 'sound' && settings.sound) { unlockAudio(); sfx.hit('drive', { q: 0.2, perfect: false, mishit: false }, true); }
     save(); syncSeg();
   });
 }
+// Settings tabs. The one last used is remembered while the app is open, and across a style change.
+const TAB_KEY = 'shuttl.tab';
+const tabs = [...document.querySelectorAll<HTMLButtonElement>('[role=tab]')];
+function openTab(tab: HTMLButtonElement) {
+  for (const t of tabs) {
+    const on = t === tab;
+    t.setAttribute('aria-selected', String(on));
+    t.tabIndex = on ? 0 : -1;
+    $(t.getAttribute('aria-controls')!).hidden = !on;
+  }
+  try { sessionStorage.setItem(TAB_KEY, tab.id); } catch { /* no storage */ }
+}
+tabs.forEach((t, i) => {
+  t.onclick = () => openTab(t);
+  t.onkeydown = (e) => {
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!step) return;
+    const to = tabs[(i + step + tabs.length) % tabs.length]!;
+    openTab(to); to.focus();
+  };
+});
+let lastTab: string | null = null;
+try { lastTab = sessionStorage.getItem(TAB_KEY); } catch { /* no storage */ }
+openTab(tabs.find((t) => t.id === lastTab) ?? tabs[0]!);
+
 /** Saves something the scene is built from, then reloads and comes back to the same page. */
 const PAGE_KEY = 'shuttl.page';
 function restartWith(key: string, value: string, page: string) {

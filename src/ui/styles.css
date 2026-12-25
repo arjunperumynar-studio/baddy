@@ -138,7 +138,7 @@ body.lefty #power { right: auto; left: max(16px, env(safe-area-inset-left)); }
   background: var(--ink); color: var(--cream); font: 400 26px/1 var(--display); box-shadow: 0 14px 30px #3b2f4a59; transition: transform .14s; }
 .start svg { width: 16px; height: 18px; }
 .start svg path { fill: var(--peach); stroke: var(--peach); stroke-width: 3; stroke-linejoin: round; }
-:is(.card, .round, .start, .pick, .icon-btn, .switch, .seg button):focus-visible { outline: 3px solid var(--lav-ink); outline-offset: 2px; }
+:is(.card, .round, .start, .pick, .icon-btn, .switch, .seg button, .tabs button):focus-visible { outline: 3px solid var(--lav-ink); outline-offset: 2px; }
 
 /* ------------------------------------------------------------ pages: Player, Match, Settings */
 .page { position: fixed; inset: 0; z-index: 4; overflow-y: auto; touch-action: pan-y; background: #fff5eef5; backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); animation: pageIn .22s ease-out; }
@@ -168,9 +168,19 @@ body.lefty #power { right: auto; left: max(16px, env(safe-area-inset-left)); }
 .note { margin: 0 4px; font-size: 14px; color: #6f6483; }
 .note[hidden] { display: none; }
 #playerNote { color: #b8432f; font-weight: 600; }
-/* The chosen character, large, with room below the name for stats. */
+/* Tabs: a segmented strip that stays put while the panel under it changes. */
+.tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 4px; border-radius: 26px; background: #3b2f4a12; }
+.tabs button { min-height: 44px; border: 0; border-radius: 22px; background: none; color: #6f6483; font-size: 15px; font-weight: 600; transition: background .15s, color .15s; }
+.tabs button[aria-selected=true] { background: #fffdfb; color: var(--ink); box-shadow: 0 3px 10px #3b2f4a24; }
+/* The player page: portrait, then their summary with free space under it for stats, and the picker at the foot. */
+#player .page-in { min-height: 100%; grid-template-rows: auto auto 1fr auto; }
+.about { padding: 2px 6px; }
+.about p { margin: 0; font-size: 16px; line-height: 1.5; }
+.about dl { display: grid; grid-template-columns: auto 1fr; gap: 10px 14px; align-items: center; margin: 14px 0 0; font-size: 14px; }
+.about dd { margin: 0; height: 8px; border-radius: 4px; background: linear-gradient(var(--ink), var(--ink)) 0 / var(--v) 100% no-repeat #3b2f4a1a; }
+.choose { display: grid; gap: 10px; }
 .hero { position: relative; border-radius: 28px; overflow: hidden; }
-.hero img { display: block; width: 100%; height: min(54dvh, 480px); object-fit: cover; object-position: 50% 12%; }
+.hero img { display: block; width: 100%; height: min(46dvh, 460px); object-fit: cover; object-position: 50% 12%; }
 .hero > div { position: absolute; left: 0; right: 0; bottom: 0; padding: 56px 20px 18px; background: linear-gradient(#3b2f4a00, #3b2f4ad9 70%); color: #fff8f2; }
 .hero h3 { margin: 0; font-size: 36px; }
 .hero p { margin: 4px 0 0; font-size: 15px; }
@@ -189,9 +199,9 @@ body.lefty #power { right: auto; left: max(16px, env(safe-area-inset-left)); }
   .start { min-height: 56px; font-size: 23px; } .round { width: 54px; height: 54px; }
   .card img { width: 44px; height: 44px; }
   .page-in { max-width: 760px; }
-  #player .page-in { grid-template-columns: 1fr 1fr; align-items: start; }
+  #player .page-in { grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr auto; }
   #player .topbar { grid-column: 1 / -1; }
-  #player .hero { grid-row: 2 / span 3; } #player .hero img { height: calc(100dvh - 96px); }
+  #player .hero { grid-row: 2 / span 2; } #player .hero img { height: calc(100dvh - 96px); }
 }
 @media (prefers-reduced-motion: reduce) { .page { animation: none; } }
 

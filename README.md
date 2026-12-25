@@ -91,7 +91,8 @@ drops in, the mark tips to its lean and "shuttl" rises. Tap to skip; reduced-mot
 
 The menu is the live attract-mode rally with separate floating buttons: a Player card and a Match card, then Play
 between Help and Settings. Each opens a page of its own (`.page` in `index.html`) with a back arrow. Player is the
-character picker, Match has mode, opponent, points and venue, and Settings has only controls and display. Any element
+character picker, Match has mode, opponent, points and venue, and Settings has three tabs: Controls, Feedback (sound, haptics) and Display. A character's summary and optional `stats` live
+in `src/ui/roster.ts`; stats show as bars under the summary once a character has any. Any element
 with `data-go="page"` opens that page, so a new one (a shop, say) needs a section, a card and its id in `panels()`.
 Changing the venue or art style reloads and comes back to the same page. In the polished look the players' parts have rounded rims and thin, soft plum outlines. Tips show in a floating card at the bottom during play, and the `?` button opens How to
 play as a bottom sheet. Zoom is a percentage in Settings (tap the number to reset to 100%); there is no pinch or wheel zoom.
