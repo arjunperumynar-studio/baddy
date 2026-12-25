@@ -38,3 +38,18 @@ function readVenue(): Venue {
   return 'hall';
 }
 export const VENUE: Venue = readVenue();
+
+/**
+ * Who you play as. 'cartoon' is the chibi in the peach kit; 'smasher' is the realistic model, whose
+ * file is fetched only when it is chosen. From ?player=… in the URL, else the Your player setting.
+ */
+export type PlayerLook = 'cartoon' | 'smasher';
+export const PLAYER_KEY = 'shuttl.player';
+export function readPlayer(): PlayerLook {
+  try {
+    const q = new URLSearchParams(location.search).get('player');
+    if (q === 'cartoon' || q === 'smasher') return q;
+    if (localStorage.getItem(PLAYER_KEY) === 'smasher') return 'smasher';
+  } catch { /* no window or storage, as in tests */ }
+  return 'cartoon';
+}

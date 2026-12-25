@@ -38,7 +38,10 @@ self.addEventListener('fetch', (event) => {
       // ignoreVary: hosts often send 'Vary: Origin', and module scripts are fetched with an Origin header.
       const hit = await cache.match(req, { ignoreSearch: true, ignoreVary: true });
       if (hit) return hit;
-      return fetch(req);
+      const res = await fetch(req);
+      // Optional player models: keep them once used, so they work offline too.
+      if (res.ok && new URL(req.url).pathname.endsWith('.glb')) await cache.put(req, res.clone());
+      return res;
     })(),
   );
 });

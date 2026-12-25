@@ -206,3 +206,4 @@ body.lefty #power { right: auto; left: max(16px, env(safe-area-inset-left)); }
 #settings .seg button:disabled { opacity: .35; cursor: default; }
 .seg[hidden] { display: none; }
 .note { font-size: 13px; color: var(--mute); }
+#playerNote { grid-column: 1 / -1; }

@@ -1,0 +1,227 @@
+/**
+ * The realistic player: a skinned model with its own animation clips (public/models/smasher.glb).
+ * Clips are placed by hand each frame so a stroke's contact lands on the moment of the hit, then the
+ * racket arm is bent the last bit so the strings meet the shuttle where the match says they did.
+ * Loaded only when this player is chosen in Settings.
+ */
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import type { Avatar, Pose } from './figure';
+import { STROKES, strokeAt, type Stroke } from './strokes';
+
+/** The model is 1.87 m tall; a little larger reads better from the match camera. */
+const SCALE = 1.1;
+/** Height of the model's origin above its soles. */
+const SOLE = 0.8474;
+const BRIGHTEN = 1.5;
+/** Ground speed of the run clip at normal pace, m/s. */
+const RUN_PACE = 2.4;
+const ARM = [['wrist.R', 0.5], ['lowerarm01.R', 0.9], ['upperarm01.R', 0.9], ['clavicle.R', 0.25]] as const;
+const ease = (u: number) => { const c = Math.max(0, Math.min(1, u)); return c * c * (3 - 2 * c); };
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+const UP = new THREE.Vector3(0, 1, 0);
+
+interface Take { stroke: Stroke; action: THREE.AnimationAction; weight: number }
+
+export async function loadAthlete(): Promise<Athlete> {
+  const gltf = await new GLTFLoader().loadAsync('./models/smasher.glb');
+  return new Athlete(gltf.scene, gltf.animations);
+}
+
+export class Athlete implements Avatar {
+  root = new THREE.Group();
+  holding = false;
+  track: THREE.Vector3 | null = null;
+  private model = new THREE.Group();
+  private mixer: THREE.AnimationMixer;
+  private ready: THREE.AnimationAction;
+  private run: THREE.AnimationAction;
+  /** Two takes of each stroke, so a stroke can blend into another go at itself. */
+  private takes: Take[] = [];
+  private take: Take | null = null;
+  private loco = 1;
+  private pace = 0;
+  private yaw = 0;
+  private aim = 0;
+  private shift = new THREE.Vector3();
+  private bones = new Map<string, THREE.Object3D>();
+  /** Bones changed after the clips are applied, with the clip's own rotation to put back. */
+  private touched: { bone: THREE.Object3D; q: THREE.Quaternion }[] = [];
+  /** Centre of the strings in the racket hand's frame. */
+  private sweet = new THREE.Vector3();
+  /** Where each stroke's own contact is, in the body's frame. */
+  private natural = new Map<Stroke, THREE.Vector3>();
+  private shadow: THREE.Mesh;
+  private a = new THREE.Vector3();
+  private b = new THREE.Vector3();
+  private c = new THREE.Vector3();
+  private target = new THREE.Vector3();
+  private q = new THREE.Quaternion();
+  private qp = new THREE.Quaternion();
+
+  constructor(scene: THREE.Object3D, clips: THREE.AnimationClip[]) {
+    scene.traverse((o) => {
+      this.bones.set(o.name, o);
+      if (!(o instanceof THREE.SkinnedMesh)) return;
+      o.frustumCulled = false;
+      // The hall is lit for matte materials, which also cost phones less than physical ones.
+      const m = o.material as THREE.MeshStandardMaterial;
+      o.material = new THREE.MeshLambertMaterial({ map: m.map, normalMap: m.normalMap, transparent: m.transparent, depthWrite: !m.transparent, side: THREE.DoubleSide });
+      // Baked shading plus the hall's soft light would leave the skin too dark to read.
+      (o.material as THREE.MeshLambertMaterial).color.setScalar(BRIGHTEN);
+      m.dispose();
+    });
+    scene.position.y = SOLE;
+    this.model.add(scene);
+    this.model.scale.setScalar(SCALE);
+    this.root.add(this.model);
+    this.shadow = new THREE.Mesh(new THREE.CircleGeometry(0.45, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.4, depthWrite: false }));
+    this.shadow.rotation.x = -Math.PI / 2;
+    this.shadow.position.y = 0.012;
+    this.root.add(this.shadow);
+    for (const n of ['spine04', ...ARM.map(([name]) => name)]) this.touched.push({ bone: this.bone(n), q: this.bone(n).quaternion.clone() });
+
+    this.mixer = new THREE.AnimationMixer(scene);
+    const action = (name: string, copy = false) => {
+      const clip = clips.find((k) => k.name === name);
+      if (!clip) throw new Error(`Player model has no ${name} clip`);
+      return this.mixer.clipAction(copy ? clip.clone() : clip).play().setEffectiveWeight(0);
+    };
+    this.ready = action('Ready');
+    this.run = action('Run');
+    for (const stroke of Object.keys(STROKES) as Stroke[]) {
+      for (const copy of [false, true]) this.takes.push({ stroke, action: action(stroke, copy), weight: 0 });
+    }
+
+    // The strings' centre: found in the bind pose, then followed with the hand.
+    const strings = this.bone('strings') as THREE.SkinnedMesh;
+    strings.geometry.computeBoundingBox();
+    strings.geometry.boundingBox!.getCenter(this.sweet);
+    const hand = strings.skeleton.bones.findIndex((k) => k === this.bone('wrist.R'));
+    this.sweet.applyMatrix4(strings.skeleton.boneInverses[hand]!);
+    this.model.rotation.y = Math.PI;
+    for (const t of this.takes) {
+      if (this.natural.has(t.stroke)) continue;
+      t.action.setEffectiveWeight(1).time = STROKES[t.stroke].contact;
+      this.mixer.update(0);
+      this.root.updateMatrixWorld(true);
+      this.natural.set(t.stroke, this.racket(new THREE.Vector3()));
+      t.action.setEffectiveWeight(0);
+    }
+  }
+
+  private bone(name: string) {
+    // GLTFLoader drops the dots, which are not allowed in animation track names.
+    const b = this.bones.get(THREE.PropertyBinding.sanitizeNodeName(name));
+    if (!b) throw new Error(`Player model has no ${name}`);
+    return b;
+  }
+
+  private racket(out: THREE.Vector3) { return this.bone('wrist.R').localToWorld(out.copy(this.sweet)); }
+
+  /** Turns a bone about a world-space axis, keeping its joint where it is. */
+  private turn(bone: THREE.Object3D, axis: THREE.Vector3, angle: number) {
+    bone.parent!.getWorldQuaternion(this.qp);
+    this.q.setFromAxisAngle(this.c.copy(axis).applyQuaternion(this.qp.invert()), angle);
+    bone.quaternion.premultiply(this.q);
+    bone.updateMatrixWorld(true);
+  }
+
+  pose(b: Pose, t: number, facing: number, dt = 1 / 60) {
+    dt = Math.min(dt, 0.1);
+    this.root.position.set(b.x, 0, b.z);
+    this.root.rotation.y = facing === 1 ? 0 : Math.PI;
+    const sp = Math.hypot(b.vx, b.vz), fwd = -b.vz * facing, right = b.vx * facing;
+    const since = t - b.swingT;
+    const until = b.prepT !== undefined && b.prepT > 0 ? b.prepT - t : null;
+    const kind = b.kind ?? 'overhead';
+    const want = strokeAt({ holding: this.holding, since, kind, shot: b.swingShot, until, prepKind: b.prepKind ?? 'overhead', running: sp > 0.8 });
+
+    // Blend: one take, or the ready-and-run pair, is on its way in while everything else fades.
+    if (!want) this.take = null;
+    else {
+      const cur = this.take;
+      if (!cur || cur.stroke !== want.stroke || want.time < cur.action.time - 0.12) {
+        this.take = this.takes.filter((k) => k.stroke === want.stroke).reduce((x, y) => (y.weight < x.weight ? y : x));
+      }
+      this.take!.action.time = Math.min(want.time, STROKES[want.stroke].length - 0.001);
+    }
+    const hit = since >= 0 && since < 0.2;
+    const k = 1 - Math.exp(-dt * (hit ? 32 : 13));
+    for (const m of this.takes) {
+      m.weight += ((m === this.take ? 1 : 0) - m.weight) * k;
+      if (m.weight < 0.002 && m !== this.take) m.weight = 0;
+      m.action.setEffectiveWeight(m.weight);
+    }
+    this.loco += ((want ? 0 : 1) - this.loco) * k;
+    this.pace += (clamp((sp - 0.3) / 1.2, 0, 1) - this.pace) * (1 - Math.exp(-dt * 12));
+    this.ready.setEffectiveWeight(this.loco * (1 - this.pace));
+    this.run.setEffectiveWeight(this.loco * this.pace);
+
+    // The legs turn towards the run; going back, the same steps are played in reverse.
+    const back = fwd < -0.35 * sp;
+    const loop = (act: THREE.AnimationAction, d: number) => { const len = act.getClip().duration; act.time = ((act.time + d) % len + len) % len; };
+    loop(this.ready, dt);
+    loop(this.run, dt * clamp(sp / RUN_PACE, 0.6, 1.8) * (back ? -1 : 1));
+    const heading = sp < 0.3 ? 0 : back ? Math.atan2(right, -fwd) : Math.atan2(-right, fwd);
+    this.yaw += (clamp(heading, -1.15, 1.15) * this.pace * this.loco - this.yaw) * (1 - Math.exp(-dt * 10));
+
+    for (const m of this.touched) m.bone.quaternion.copy(m.q);
+    this.mixer.update(0);
+    for (const m of this.touched) m.q.copy(m.bone.quaternion);
+
+    // Step towards the shuttle when the stroke's own reach isn't enough, then back under the body.
+    const swinging = since >= 0 && since < 0.4;
+    const contact = swinging ? b.contact : b.prepContact;
+    const near = this.holding || !this.take || !contact ? 0 : swinging ? 1 - ease((since - 0.08) / 0.3) : until !== null ? ease(1 - until / 0.3) : 0;
+    const own = this.take ? this.natural.get(this.take.stroke)! : null;
+    this.a.set(0, 0, 0);
+    if (near > 0 && contact && own) {
+      this.a.set(contact.x - own.x, 0, -contact.z - own.z);
+      const d = this.a.length();
+      this.a.multiplyScalar(d > 0.05 ? Math.min(0.9, d - 0.05) / d * near : 0);
+      // A small hop for a shuttle above the stroke's own height.
+      this.a.y = clamp(contact.y - own.y - 0.1, 0, 0.45) * near;
+    }
+    this.shift.lerp(this.a, 1 - Math.exp(-dt * (hit ? 32 : 16)));
+    this.model.position.copy(this.shift);
+    this.model.rotation.y = Math.PI + this.yaw;
+    this.root.updateMatrixWorld(true);
+    if (Math.abs(this.yaw) > 0.01) this.turn(this.bone('spine04'), UP, -this.yaw * 0.7);
+
+    // Bend the racket arm so the strings meet the shuttle.
+    const goal = this.holding || !this.take || !contact ? 0 : swinging ? 1 - ease((since - 0.05) / 0.16) : until !== null ? ease(1 - Math.max(0, until) / 0.14) : 0;
+    this.aim += (goal - this.aim) * (1 - Math.exp(-dt * 40));
+    if (this.aim > 0.01 && contact) {
+      this.target.set(contact.x, contact.y, -contact.z);
+      this.root.localToWorld(this.target);
+      this.target.lerpVectors(this.racket(this.a), this.target, this.aim);
+      for (let i = 0; i < 10; i++) {
+        for (const [name, limit] of ARM) {
+          const bone = this.bone(name);
+          bone.getWorldPosition(this.b);
+          this.racket(this.a).sub(this.b).normalize();
+          this.b.subVectors(this.target, this.b).normalize();
+          const angle = this.a.angleTo(this.b);
+          if (angle > 0.002) this.turn(bone, this.a.cross(this.b).normalize(), Math.min(angle, limit * 0.5));
+        }
+      }
+    }
+    const lift = Math.max(0, this.bone('root').position.y) + this.shift.y;
+    this.shadow.position.set(this.shift.x, 0.012, this.shift.z);
+    this.shadow.scale.setScalar(1 - 0.35 * Math.min(1, lift));
+  }
+
+  /** Where the free hand is in the world (for the held shuttle). */
+  handWorld(out: THREE.Vector3) {
+    const hand = this.bone('wrist.L');
+    hand.updateWorldMatrix(true, false);
+    return hand.localToWorld(out.set(0, 0.13, 0));
+  }
+
+  /** Distance from the strings to a point given in the body's frame, for tests. */
+  miss(p: { x: number; y: number; z: number }) {
+    this.root.updateMatrixWorld(true);
+    return this.racket(this.a).distanceTo(this.root.localToWorld(this.b.set(p.x, p.y, -p.z)));
+  }
+}

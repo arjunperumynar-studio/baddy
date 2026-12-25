@@ -29,8 +29,9 @@ Same setup as Crates and Tilecraft (Vite, `base: './'`, the build-time service w
 | `src/render/fans.ts` | The polished crowd: instanced chibi fans with knit tops, faces, six hair styles, props (fan flags, foam fingers, balloons, signs) and cheering arms |
 | `src/render/arena.ts` | The venue: a warehouse tournament hall with a show court, practice courts with players drilling, stands with an instanced crowd that cheers long rallies, ad boards, umpire's chair, trusses and lights |
 | `src/render/figure.ts` | Chibi players: the racket is aimed at the real contact point and turned through an overhead, forehand, backhand, underarm or diving stroke |
+| `src/render/athlete.ts`, `src/render/strokes.ts` | The realistic player (Settings, Your player, Smasher; off by default): a skinned model, `public/models/smasher.glb`, with a clip for each stroke. `strokes.ts` lines each clip's contact up with the hit, and the racket arm is bent to meet the shuttle. Downloaded only when chosen |
 | `src/render/textures.ts` | Court mats, concrete, maple planks, cladding, windows, boards, feathers, kit cloth, strings and net mesh, drawn on canvases at start-up |
-| `src/render/style.ts` | The art-style feature flag: Polished (default) or Classic |
+| `src/render/style.ts` | The art-style feature flag: Polished (default) or Classic; also the Venue and Your player settings |
 | `src/ui/input.ts` | Split-screen touch: floating joystick, double-tap dash, swipe capture. WASD or arrows on a keyboard |
 | `src/ui/audio.ts` | Synthesised sounds: racket hits are plucked strings whose pitch follows the timing (`hitPitch`), landing, crowd; and the haptic buzz |
 | `src/ui/zoom.ts` | The Zoom setting: 60% to 160%, 100% by default |
