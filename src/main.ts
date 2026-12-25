@@ -101,7 +101,7 @@ function syncSeg() {
   }
   for (const sw of document.querySelectorAll<HTMLElement>('[role=switch]')) sw.setAttribute('aria-checked', String(settings[sw.dataset.key as Switch]));
   for (const b of document.querySelectorAll<HTMLElement>('.pick')) b.setAttribute('aria-pressed', String(b.dataset.v === VENUE));
-  $<HTMLImageElement>('homePlayer').src = $<HTMLImageElement>('profilePlayer').src = playerPicture(player);
+  $<HTMLImageElement>('homePlayer').src = playerPicture(player);
   $('homePlayerName').textContent = character(player).name;
   $<HTMLImageElement>('homeVenue').src = venuePicture(VENUE);
   $('homeMatch').textContent = `${settings.format === 'doubles' ? 'Doubles' : 'Singles'} to ${settings.points}`;
@@ -246,7 +246,7 @@ window.addEventListener('keydown', (e) => { if (stage && (e.key === 'ArrowLeft' 
 
 const show = (id: string, on: boolean) => { $(id).hidden = !on; };
 function panels(which: string | null) {
-  for (const id of ['menu', 'profile', 'player', 'match', 'settings', 'how', 'paused', 'result']) show(id, id === which);
+  for (const id of ['menu', 'player', 'match', 'settings', 'how', 'paused', 'result']) show(id, id === which);
   if (which === 'how' && state === 'menu') show('menu', true);
   show('hud', state === 'play' || state === 'paused');
   if (which === 'player') openStage(); else if (stage) closeStage();
@@ -431,7 +431,6 @@ function results(won: boolean) {
   state = 'result';
   const g = game, s = g.stats;
   if (s.longestRally > best) { best = s.longestRally; try { localStorage.setItem('shuttl.best', String(best)); } catch { /* no storage */ } }
-  showBest();
   $('resTitle').textContent = `${won ? 'You win' : 'CPU wins'} ${g.score.p}–${g.score.a}`;
   const items: [string, string][] = [
     ['Longest rally', String(s.longestRally)],
@@ -523,14 +522,11 @@ function drawSwipe() {
   ctx.beginPath(); ctx.arc(ex, ey, 6, 0, Math.PI * 2); ctx.fill();
 }
 
-// ------------------------------------------------------------------ profile: best rally
+// ------------------------------------------------------------------ best rally
+// Kept but not shown yet: it is for the profile page to come.
 let best = 0;
 try { best = Number(localStorage.getItem('shuttl.best')) || 0; } catch { /* no storage */ }
-function showBest() {
-  $('best').textContent = String(best);
-  $('bestNote').textContent = best ? 'shots in one rally' : 'Finish a match to set your first';
-}
-showBest();
+
 // ------------------------------------------------------------------ loop
 let W = 0, H = 0;
 function resize() {
