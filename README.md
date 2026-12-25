@@ -30,6 +30,7 @@ Same setup as Crates and Tilecraft (Vite, `base: './'`, the build-time service w
 | `src/render/arena.ts` | The venue: a warehouse tournament hall with a show court, practice courts with players drilling, stands with an instanced crowd that cheers long rallies, ad boards, umpire's chair, trusses and lights |
 | `src/render/figure.ts` | Chibi players: the racket is aimed at the real contact point and turned through an overhead, forehand, backhand, underarm or diving stroke |
 | `src/render/stage.ts` | The Player page's scene: the chosen character, and the walk off and on when it changes |
+| `src/render/shuttleHome.ts` | The scrolling home's 3D shuttle: a pose and a dyed feather for each option, and the spring that follows the scroll |
 | `src/render/athlete.ts`, `src/render/strokes.ts` | The realistic players (Player page: Tour pro, Smasher, Operator or Sprinter; Characters in Settings switches everyone to the cartoons). Picking one casts the others as partner and opponents. Each is a skinned model in `public/models/` with a clip for each stroke. `strokes.ts` lines each clip's contact up with the hit, and the racket arm is bent to meet the shuttle. Not downloaded while Characters is Cartoon |
 | `src/render/motion.ts` | How a player is really moving, for the legs and the lean, so nobody runs on the spot |
 | `src/render/people.ts` | The realistic crowd and umpire, shown with the realistic players: eight low-poly people as instanced meshes, with arms raised in the vertex shader |
@@ -37,6 +38,7 @@ Same setup as Crates and Tilecraft (Vite, `base: './'`, the build-time service w
 | `src/render/style.ts` | The art-style feature flag: Polished (default) or Classic; also the venue and player choices |
 | `src/ui/input.ts` | Split-screen touch: floating joystick, double-tap dash, swipe capture. WASD or arrows on a keyboard |
 | `src/ui/roster.ts` | The characters (summary, stats) and venues offered on the Player and Match pages; prices would go here |
+| `src/ui/home.ts` | The scrolling home: `HOME_OPTIONS`, the words, the dots and arrow, and the hint that there is more below |
 | `src/ui/audio.ts` | Synthesised sounds: racket hits are short knocks that get crisper with better timing (`strikeSound`, `hitPitch`), shoes, landing, applause; and the haptic buzz |
 | `src/ui/zoom.ts` | The Zoom setting: 60% to 160%, 100% by default |
 | `src/main.ts` | Menus, HUD, the timing ring, the power and timing readout, game loop and service worker registration |
@@ -90,7 +92,15 @@ UI text stays in the system sans).
 The app opens on a short animated sequence on Sorbet ink (`src/ui/splash.ts`): the pleated fan opens, the cork
 drops in, the mark tips to its lean and "shuttl" rises. Tap to skip; reduced-motion users get a quick fade.
 
-The menu is the live attract-mode rally with separate floating buttons: a Player card and a Match card, then Play
+Home is a 3D shuttle over a list of big words (Play, Player, Match, Settings). The list is a native scroller that covers
+the screen and snaps to each word; `ShuttleHome` follows the scroll position, tumbling to that option's pose while its feather
+fills with colour. A sideways drag spins it. Until the first scroll the list lifts a little now and then to show it moves.
+Add a page by adding an entry to `HOME_OPTIONS` in `src/ui/home.ts` (its `id` is the page's `data-go` name).
+Home screen in Settings is a feature flag (Shuttle by default, or Court), kept in `localStorage` as `shuttl.home` (`readHome` in
+`src/render/style.ts`) and overridable with `?home=court`. No match is simulated behind the shuttle, but the court is drawn once
+underneath whenever its cast changes, so that starting a match doesn't stall. Mock: https://claude.ai/artifact/VgKtVw9JgbrNiYRoNxeumo
+
+The Court home is the live attract-mode rally with separate floating buttons: a Player card and a Match card, then Play
 between Help and Settings, with a sound button at the top right. Each opens a page of its own (`.page` in `index.html`) with a back arrow. Player shows the
 character standing on a stage of their own (`src/render/stage.ts`, drawn on the match's canvas in place of the match): swiping, the
 chevrons or the arrow keys walk them off and the next one on, using the `Idle` and `Walk` clips in each model. Match has mode, opponent,

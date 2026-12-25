@@ -1,0 +1,131 @@
+/**
+ * The scrolling home: big words over a 3D shuttle that tumbles as you move between them. The words are
+ * a real scroller covering the screen, so a swipe anywhere moves them with the phone's own feel.
+ */
+import type { ShuttleHome, Rest } from '../render/shuttleHome';
+
+export type HomeId = 'play' | 'player' | 'match' | 'settings';
+/** What home offers, top to bottom. A new page (a profile, a shop) is one more entry here. */
+export const HOME_OPTIONS: ({ id: HomeId; name: string } & Rest)[] = [
+  { id: 'play', name: 'Play', bg: '#ffb3a7', feather: '#ee6a55', lie: [0.62, -0.5], face: 0 },
+  { id: 'player', name: 'Player', bg: '#c9b8f5', feather: '#7d63d6', lie: [1.4, 0.12], face: Math.PI },
+  { id: 'match', name: 'Match', bg: '#a5e2c8', feather: '#1f9a6c', lie: [0.22, -1.12], face: 0 },
+  { id: 'settings', name: 'Settings', bg: '#ffdf94', feather: '#e09412', lie: [-1.02, 0.42], face: 0 },
+];
+
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+const smooth = (a: number, b: number, v: number) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+/** Seconds before the first hint, between hints, and how long one takes. */
+const HINT_AFTER = 2.2, HINT_EVERY = 4.5, HINT = 1.1;
+
+/**
+ * How far the list lifts by itself, in options, `wait` seconds before (or, below zero, into) a hint.
+ * It hints that there is more below, until the first scroll.
+ */
+export const hintLift = (wait: number) => (wait < 0 && wait > -HINT ? Math.sin((Math.PI * -wait) / HINT) ** 2 * 0.2 : 0);
+
+interface Hooks {
+  /** A tap on an option, before the shuttle has moved: the moment a browser will allow sound. */
+  tap: () => void;
+  open: (id: HomeId) => void;
+  /** The scroll passed on to another option. */
+  passed: () => void;
+}
+
+export class HomeScroller {
+  private list: HTMLElement;
+  private rows: HTMLButtonElement[];
+  private dots: HTMLElement[];
+  private next: HTMLButtonElement;
+  private rowHeight = 1;
+  private scrolled = 0;
+  private current = 0;
+  private busy = false;
+  private moved = false;
+  private wait = HINT_AFTER;
+  private lift = 0;
+
+  constructor(root: HTMLElement, private shuttle: ShuttleHome, private hooks: Hooks) {
+    const el = (tag: string, text = '') => { const e = document.createElement(tag); e.textContent = text; return e; };
+    this.list = root.querySelector<HTMLElement>('.home-list')!;
+    this.next = root.querySelector<HTMLButtonElement>('.home-next')!;
+    this.rows = HOME_OPTIONS.map((o, i) => {
+      const b = document.createElement('button');
+      b.append(el('b', o.name), el('span'));
+      b.addEventListener('click', () => this.choose(i));
+      b.addEventListener('focus', () => { if (!this.busy && b.matches(':focus-visible')) this.goTo(i); });
+      return b;
+    });
+    this.list.replaceChildren(...this.rows);
+    this.dots = HOME_OPTIONS.map(() => el('i'));
+    root.querySelector('.home-rail')!.replaceChildren(...this.dots);
+    this.next.addEventListener('click', () => this.goTo(this.current < this.rows.length - 1 ? this.current + 1 : 0));
+    this.list.addEventListener('scroll', () => { this.scrolled = this.list.scrollTop; this.moved = true; }, { passive: true });
+    this.spin();
+  }
+
+  /** The small line under an option: what is chosen there now. */
+  note(id: HomeId, text: string) { this.rows[HOME_OPTIONS.findIndex((o) => o.id === id)]!.lastChild!.textContent = text; }
+
+  /** After the screen changes size or home comes back: rows may have a new height, and stay on the same option. */
+  measure() {
+    const h = this.rows[0]!.offsetHeight;
+    if (!h) return;
+    this.rowHeight = h;
+    const moved = this.moved;
+    this.list.scrollTop = this.scrolled = this.current * h;
+    // Putting the list back is not someone scrolling it.
+    requestAnimationFrame(() => { this.moved = moved; });
+  }
+
+  back() { this.busy = false; this.shuttle.back(); this.measure(); }
+
+  update(dt: number) {
+    const still = this.shuttle.still, last = this.rows.length - 1;
+    if (!this.moved && !this.busy && !still) { this.wait -= dt; if (this.wait < -HINT) this.wait = HINT_EVERY; this.lift = hintLift(this.wait); }
+    else this.lift *= Math.exp(-dt * 14);
+    this.shuttle.goal = clamp(this.scrolled / this.rowHeight + this.lift, 0, last);
+    const at = this.shuttle.at, now = Math.round(clamp(at, 0, last));
+    if (now !== this.current) {
+      this.current = now;
+      this.next.classList.toggle('up', now === last);
+      this.next.setAttribute('aria-label', now === last ? 'Back to the first option' : 'Next option');
+      this.hooks.passed();
+    }
+    this.rows.forEach((r, j) => {
+      const d = Math.abs(j - at);
+      r.style.transform = `translateY(${clamp(j - at, -1, 1) * -10 - this.lift * this.rowHeight * 1.3}px) scale(${1 - 0.48 * smooth(0, 1, d)})`;
+      // Words leave upwards towards the shuttle, so they fade sooner that way.
+      r.style.opacity = String(j < at ? 1 - smooth(0.05, 0.75, d) : (1 - 0.28 * smooth(0, 1, d)) * (1 - smooth(1.1, 1.7, d)));
+      (r.lastChild as HTMLElement).style.opacity = String(1 - smooth(0, 0.45, d));
+    });
+    this.dots.forEach((dot, j) => { const near = 1 - clamp(Math.abs(j - at), 0, 1); dot.style.height = `${6 + near * 16}px`; dot.style.opacity = String(0.32 + near * 0.68); });
+  }
+
+  private goTo(i: number) { this.list.scrollTo({ top: i * this.rowHeight, behavior: this.shuttle.still ? 'auto' : 'smooth' }); }
+
+  /** Rolls the option in if it isn't there yet, lets the shuttle jump (or fly off, for Play), then opens it. */
+  private choose(i: number) {
+    if (this.busy) return;
+    this.busy = true;
+    this.hooks.tap();
+    const { id } = HOME_OPTIONS[i]!, still = this.shuttle.still, away = Math.abs(this.scrolled / this.rowHeight - i) > 0.3;
+    if (away) this.goTo(i);
+    window.setTimeout(() => {
+      this.shuttle.pick(id === 'play');
+      window.setTimeout(() => { this.busy = false; this.hooks.open(id); }, still ? 0 : id === 'play' ? 430 : 180);
+    }, away && !still ? 480 : 0);
+  }
+
+  /** A sideways drag turns the shuttle; up and down belong to the scroller, which cancels the pointer. */
+  private spin() {
+    let from: { id: number; x: number; t: number } | null = null;
+    this.list.addEventListener('pointerdown', (e) => { if (e.isPrimary) { from = { id: e.pointerId, x: e.clientX, t: e.timeStamp }; this.wait = HINT_EVERY; this.lift = 0; } });
+    window.addEventListener('pointermove', (e) => {
+      if (!from || e.pointerId !== from.id) return;
+      this.shuttle.drag((e.clientX - from.x) * 0.012, (e.timeStamp - from.t) / 1000);
+      from = { id: e.pointerId, x: e.clientX, t: e.timeStamp };
+    });
+    for (const end of ['pointerup', 'pointercancel']) window.addEventListener(end, () => { from = null; this.shuttle.drop(); });
+  }
+}

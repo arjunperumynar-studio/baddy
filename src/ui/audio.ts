@@ -16,6 +16,14 @@ export function unlockAudio() {
   } catch { ctx = null; }
 }
 
+/** Just enough to make a sound: the applause waits for a match. */
+export function wakeAudio() {
+  try {
+    ctx ??= new AudioContext();
+    if (ctx.state === 'suspended') void ctx.resume();
+  } catch { ctx = null; }
+}
+
 /** How a shot was struck. `q` runs from 0 (dead centre) to 1 (the edge of the timing window). */
 export interface Strike { q: number; perfect: boolean; mishit: boolean }
 
@@ -179,6 +187,9 @@ export const sfx = {
     play((r) => strikeSound(r, pace, mine ? strike : { q: 0.5, perfect: false, mishit: false }), loud);
     if (pace === 'smash') play((r) => whooshSound(r), loud * 0.22);
   },
+  /** Home: an option rolls past, or is picked. */
+  tick() { play((r) => strikeSound(r, 'soft', { q: 0.5, perfect: false, mishit: false }), 0.07); },
+  tap() { play((r) => strikeSound(r, 'drive', { q: 0, perfect: true, mishit: false }), 0.3); },
   land() { play((r) => landSound(r), 0.32); },
   /** Your shoes in a hard stop or turn. `force` 0..1. */
   squeak(force: number) { play((r) => squeakSound(r), 0.05 + 0.07 * force); },

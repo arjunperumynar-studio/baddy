@@ -139,6 +139,40 @@ body.lefty #power { right: auto; left: max(16px, env(safe-area-inset-left)); }
 .start svg path { fill: var(--peach); stroke: var(--peach); stroke-width: 3; stroke-linejoin: round; }
 :is(.card, .round, .start, .pick, .icon-btn, .switch, .seg button):focus-visible { outline: 3px solid var(--lav-ink); outline-offset: 2px; }
 
+/* The scrolling home. Which of the two homes shows is set on #menu. */
+#menu[data-home=court] .home-shuttle, #menu[data-home=shuttle] .home { display: none; }
+#menu[data-home=shuttle] { background: none; }
+/* --at is where the chosen word sits, --row the height of one option. */
+.home-shuttle { --at: 70%; --row: 116px; position: absolute; inset: 0; }
+/* The shuttle is drawn on the canvas behind, inside this box. */
+.home-spot { position: absolute; top: calc(max(14px, env(safe-area-inset-top)) + 40px); bottom: calc(100% - var(--at) + 52px); left: max(22px, env(safe-area-inset-left)); right: max(22px, env(safe-area-inset-right)); pointer-events: none; }
+.home-list { position: absolute; inset: 0; overflow-y: scroll; scroll-snap-type: y mandatory; scroll-padding-top: calc(var(--at) - var(--row) / 2); overscroll-behavior: contain; scrollbar-width: none; touch-action: pan-y; }
+.home-list::-webkit-scrollbar { display: none; }
+.home-list::before, .home-list::after { content: ''; display: block; height: calc(var(--at) - var(--row) / 2); }
+.home-list::after { height: calc(100% - var(--at) - var(--row) / 2); }
+.home-list button { display: block; margin: 0 auto; height: var(--row); padding: 0 28px; border: 0; background: none; scroll-snap-align: start; scroll-snap-stop: always; will-change: transform, opacity; }
+.home-list b { display: block; font: 400 76px/76px var(--display); }
+.home-list span { display: block; margin-top: 8px; line-height: 24px; }
+.home-list button:focus-visible, .home-next:focus-visible { outline: 3px solid var(--ink); outline-offset: -4px; border-radius: 18px; }
+/* Two quiet guides: where you are in the list, and an arrow to the next option. */
+.home-rail { position: absolute; right: max(18px, env(safe-area-inset-right)); top: var(--at); transform: translateY(-50%); display: grid; gap: 9px; pointer-events: none; }
+.home-rail i { width: 6px; height: 6px; border-radius: 3px; background: var(--ink); opacity: .32; }
+.home-next { position: absolute; left: calc(50% - 28px); bottom: max(12px, env(safe-area-inset-bottom)); width: 56px; height: 48px; padding: 0; border: 0; background: none; display: grid; place-items: center; }
+.home-next svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; animation: bob 1.8s ease-in-out infinite; }
+.home-next.up svg { animation: none; transform: rotate(180deg); }
+@keyframes bob { 0%, 100% { transform: translateY(-3px); } 50% { transform: translateY(4px); } }
+#menu[data-home=shuttle] .round { position: absolute; top: max(14px, env(safe-area-inset-top)); width: 48px; height: 48px; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.home-shuttle .help { left: max(14px, env(safe-area-inset-left)); }
+@media (max-height: 620px) { .home-shuttle { --row: 96px; } .home-list b { font-size: 58px; line-height: 58px; } }
+/* Sideways, the shuttle stands on the left and the words on the right. */
+@media (orientation: landscape) {
+  .home-shuttle { --at: 48%; }
+  .home-spot { top: 24px; bottom: 24px; right: 52%; left: max(48px, env(safe-area-inset-left)); }
+  .home-list button { margin: 0 6% 0 auto; width: 42%; padding: 0; }
+  .home-next { left: calc(73% - 28px); }
+}
+@media (prefers-reduced-motion: reduce) { .home-next svg { animation: none; } }
+
 /* ------------------------------------------------------------ pages: Player, Match, Settings */
 .page { position: fixed; inset: 0; z-index: 4; overflow-y: auto; touch-action: pan-y; background: #fff5eef5; backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); animation: pageIn .22s ease-out; }
 .page[hidden] { display: none; }

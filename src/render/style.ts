@@ -55,6 +55,16 @@ export function castFor(you: AthleteId): [AthleteId, AthleteId, AthleteId, Athle
   return [you, at(2), at(1), at(3)];
 }
 
+/** Feature flag for the home screen: the scrolling 3D shuttle, or the live court with buttons. ?home=… wins, then the setting. */
+export type HomeStyle = 'shuttle' | 'court';
+export const HOME_KEY = 'shuttl.home';
+export function readHome(): HomeStyle {
+  try {
+    for (const v of [new URLSearchParams(location.search).get('home'), localStorage.getItem(HOME_KEY)]) if (v === 'shuttle' || v === 'court') return v;
+  } catch { /* no window or storage, as in tests */ }
+  return 'shuttle';
+}
+
 /** Feature flag for the characters: the newer 3D models, or the original cartoons. */
 export type Cast = '3d' | 'cartoon';
 export const CAST_KEY = 'shuttl.cast';

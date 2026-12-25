@@ -8,6 +8,7 @@ import { Figure, type Avatar, type Look } from './figure';
 import { featherTexture } from './textures';
 import type { Athlete } from './athlete';
 import { Stage, type Region } from './stage';
+import type { ShuttleHome } from './shuttleHome';
 import { castFor, polished, type AthleteId, type PlayerLook } from './style';
 
 // Sorbet: peach is you, lavender the opponent, mint means in, coral means out.
@@ -41,6 +42,10 @@ export class Scene {
   private player: PlayerLook = 'cartoon';
   /** Drawn instead of the match while the Player page is open. */
   private stage: Stage | null = null;
+  /** Drawn instead of the match while the home screen is the scrolling one. */
+  home: ShuttleHome | null = null;
+  /** The match hasn't been drawn with its current cast, so its shaders and textures aren't on the graphics chip yet. */
+  private cold = true;
   private shuttle = new THREE.Group();
   private tmp = new THREE.Vector3();
   private shadow: THREE.Mesh;
@@ -57,6 +62,9 @@ export class Scene {
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    // Only the shuttle home's lamp casts real shadows; the match draws its own.
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.85;
     this.scene.background = new THREE.Color(this.arena.sky);
@@ -149,6 +157,7 @@ export class Scene {
     if (old !== this.cartoons[i]) (old as Athlete).dispose();
     this.figs[i] = next;
     this.scene.add(next.root);
+    this.cold = true;
   }
 
   /** Clears the canvas for the Player page, whose characters are its own copies. */
@@ -168,6 +177,17 @@ export class Scene {
 
   render(g: Game, aim: { x: number; z: number } | null, dt: number, opts: { attract: boolean; markers: boolean }) {
     if (this.stage) { this.stage.render(this.renderer, dt); return; }
+    if (this.home && opts.attract) {
+      // Draw the match once underneath whenever its cast changes, so starting one doesn't stall.
+      if (this.cold) this.drawMatch(g, aim, dt, opts);
+      this.home.render(this.renderer, dt);
+      return;
+    }
+    this.drawMatch(g, aim, dt, opts);
+  }
+
+  private drawMatch(g: Game, aim: { x: number; z: number } | null, dt: number, opts: { attract: boolean; markers: boolean }) {
+    this.cold = false;
     const P = g.P, sh = g.sh, t = g.t;
     this.arena.update(performance.now() / 1000, dt);
 
