@@ -99,7 +99,7 @@ function syncSeg() {
     const cur = k === 'look' ? STYLE : String(settings[k]);
     for (const b of seg.querySelectorAll<HTMLButtonElement>('button')) b.classList.toggle('on', cur === b.dataset.v);
   }
-  for (const sw of document.querySelectorAll<HTMLElement>('.switch')) sw.setAttribute('aria-checked', String(settings[sw.dataset.key as Switch]));
+  for (const sw of document.querySelectorAll<HTMLElement>('[role=switch]')) sw.setAttribute('aria-checked', String(settings[sw.dataset.key as Switch]));
   for (const b of document.querySelectorAll<HTMLElement>('.pick')) b.setAttribute('aria-pressed', String(b.dataset.v === VENUE));
   $<HTMLImageElement>('homePlayer').src = $<HTMLImageElement>('profilePlayer').src = playerPicture(player);
   $('homePlayerName').textContent = character(player).name;
@@ -129,7 +129,7 @@ for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
     save(); syncSeg();
   });
 }
-for (const sw of document.querySelectorAll<HTMLElement>('.switch')) {
+for (const sw of document.querySelectorAll<HTMLElement>('[role=switch]')) {
   sw.addEventListener('click', () => {
     const k = sw.dataset.key as Switch;
     settings[k] = !settings[k];
@@ -139,54 +139,6 @@ for (const sw of document.querySelectorAll<HTMLElement>('.switch')) {
     save(); syncSeg();
   });
 }
-// Settings tabs. The one last used is remembered while the app is open, and across a style change.
-const TAB_KEY = 'shuttl.tab';
-const tabs = [...document.querySelectorAll<HTMLButtonElement>('[role=tab]')];
-const panes = $('panes'), pane = (t: HTMLElement) => $(t.getAttribute('aria-controls')!);
-/** Marks a tab as the open one. Its panel is slid into view by a tap, or already was by a swipe. */
-function openTab(tab: HTMLButtonElement) {
-  for (const t of tabs) {
-    const on = t === tab;
-    t.setAttribute('aria-selected', String(on));
-    t.tabIndex = on ? 0 : -1;
-    pane(t).inert = !on;
-  }
-  try { sessionStorage.setItem(TAB_KEY, tab.id); } catch { /* no storage */ }
-}
-tabs.forEach((t, i) => {
-  t.onclick = () => slideTo(t);
-  t.onkeydown = (e) => {
-    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-    if (!step) return;
-    const to = tabs[(i + step + tabs.length) % tabs.length]!;
-    slideTo(to); to.focus();
-  };
-});
-function slideTo(tab: HTMLButtonElement, smooth = !calm.matches) {
-  openTab(tab);
-  panes.scrollTo({ left: pane(tab).offsetLeft - panes.offsetLeft, behavior: smooth ? 'smooth' : 'instant' });
-}
-/** The line under the tabs follows the panels as they are dragged. */
-const tabLine = $('tabLine');
-function followPanes() {
-  if (!panes.clientWidth) return;
-  const at = Math.max(0, Math.min(tabs.length - 1, panes.scrollLeft / panes.clientWidth));
-  const a = tabs[Math.floor(at)]!, b = tabs[Math.ceil(at)]!, u = at % 1;
-  const mix = (x: number, y: number) => x + (y - x) * u;
-  tabLine.style.transform = `translateX(${mix(a.offsetLeft, b.offsetLeft)}px)`;
-  tabLine.style.width = `${mix(a.offsetWidth, b.offsetWidth)}px`;
-  return tabs[Math.round(at)]!;
-}
-let settle = 0;
-panes.addEventListener('scroll', () => {
-  const near = followPanes();
-  clearTimeout(settle);
-  settle = window.setTimeout(() => { if (near && near.getAttribute('aria-selected') !== 'true') openTab(near); }, 90);
-}, { passive: true });
-let lastTab: string | null = null;
-try { lastTab = sessionStorage.getItem(TAB_KEY); } catch { /* no storage */ }
-openTab(tabs.find((t) => t.id === lastTab) ?? tabs[0]!);
-
 /** Saves something the scene is built from, then reloads and comes back to the same page. */
 const PAGE_KEY = 'shuttl.page';
 function restartWith(key: string, value: string, page: string) {
@@ -297,7 +249,6 @@ function panels(which: string | null) {
   for (const id of ['menu', 'profile', 'player', 'match', 'settings', 'how', 'paused', 'result']) show(id, id === which);
   if (which === 'how' && state === 'menu') show('menu', true);
   show('hud', state === 'play' || state === 'paused');
-  if (which === 'settings') { slideTo(tabs.find((t) => t.tabIndex === 0)!, false); followPanes(); }
   if (which === 'player') openStage(); else if (stage) closeStage();
 }
 
@@ -585,7 +536,6 @@ let W = 0, H = 0;
 function resize() {
   W = innerWidth; H = innerHeight;
   scene.resize(W, H);
-  if (!$('settings').hidden) { slideTo(tabs.find((t) => t.tabIndex === 0)!, false); followPanes(); }
   const dpr = Math.min(devicePixelRatio, 2);
   fx.width = Math.round(W * dpr); fx.height = Math.round(H * dpr);
 }

@@ -95,7 +95,7 @@ between Help and Settings, and a round Profile button at the top left. Each open
 arrow. Profile holds your records, for now the best rally (`localStorage` `shuttl.best`); a new one is another block in `.records`. Player shows the
 character standing on a stage of their own (`src/render/stage.ts`, drawn on the match's canvas in place of the match): swiping, the
 chevrons or the arrow keys walk them off and the next one on, using the `Idle` and `Walk` clips in each model. Match has mode, opponent,
-points and venue. Settings has three panels side by side, Controls, Feedback (sound, haptics) and Display, swiped or picked by tab. A
+points and venue. Settings is one page: Controls and Display. Sound is a button on home, opposite Profile. A
 character's summary, backdrop and stats live in `src/ui/roster.ts`. Stats are real multipliers for the match (`lineup()` gives every
 player in it their character's), each set adds up to 3, and the cartoon is even at 1. Any element
 with `data-go="page"` opens that page, so a new one (a shop, say) needs a section, a card and its id in `panels()`.

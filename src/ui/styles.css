@@ -136,7 +136,7 @@ body.lefty #power { right: auto; left: max(16px, env(safe-area-inset-left)); }
   background: var(--ink); color: var(--cream); font: 400 26px/1 var(--display); box-shadow: 0 14px 30px #3b2f4a59; transition: transform .14s; }
 .start svg { width: 16px; height: 18px; }
 .start svg path { fill: var(--peach); stroke: var(--peach); stroke-width: 3; stroke-linejoin: round; }
-:is(.card, .round, .start, .pick, .icon-btn, .switch, .seg button, .tabs button):focus-visible { outline: 3px solid var(--lav-ink); outline-offset: 2px; }
+:is(.card, .round, .start, .pick, .icon-btn, .switch, .seg button):focus-visible { outline: 3px solid var(--lav-ink); outline-offset: 2px; }
 
 /* ------------------------------------------------------------ pages: Player, Match, Settings */
 .page { position: fixed; inset: 0; z-index: 4; overflow-y: auto; touch-action: pan-y; background: #fff5eef5; backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); animation: pageIn .22s ease-out; }
@@ -163,19 +163,13 @@ body.lefty #power { right: auto; left: max(16px, env(safe-area-inset-left)); }
 .switch[aria-checked=true] i { background: var(--ink); }
 .switch[aria-checked=true] i::before { transform: translate(25px, 3px); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-/* Settings: the tabs stand in for a title, and their panels sit side by side to be swiped. */
-.tabs { position: relative; grid-column: 2 / -1; display: flex; gap: 2px; }
-.tabs button { min-height: 44px; padding: 0 10px; border: 0; border-radius: 12px; background: none; color: #7a6f8d; font: 400 21px/1 var(--display); transition: color .18s; }
-.tabs button[aria-selected=true] { color: var(--ink); }
-#tabLine { position: absolute; left: 0; bottom: 1px; height: 2px; padding: 0 10px; background: var(--ink) content-box; }
-#settings { touch-action: pan-x pan-y; }
-#settings .page-in { min-height: 100%; grid-template-rows: auto 1fr; }
-.panes { display: flex; margin: 0 -16px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
-.panes::-webkit-scrollbar { display: none; }
-.pane { flex: 0 0 100%; padding: 0 20px; scroll-snap-align: start; scroll-snap-stop: always; }
 /* Profile: your character and your records. Another record is one more block in the list. */
 .me { position: absolute; top: max(14px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); }
-#menu .me { width: 48px; height: 48px; }
+/* Sound sits opposite, one tap away. */
+.sound { position: absolute; top: max(14px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); }
+#menu :is(.me, .sound) { width: 48px; height: 48px; }
+.sound[aria-checked=true] .off, .sound[aria-checked=false] .on { display: none; }
+#settings h3 { margin: 18px 0 -8px; font-size: 22px; }
 .portrait { justify-self: center; width: 128px; height: 128px; margin-top: 20px; border-radius: 50%; object-fit: cover; object-position: 50% 14%; }
 .records { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 28px 16px; margin: 20px 0 0; text-align: center; }
 .records dt { font-size: 15px; color: #6f6483; }
