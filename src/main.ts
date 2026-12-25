@@ -6,6 +6,8 @@ import { DEFAULT_SENSITIVITY, Input, isSensitivity, stickRadius, type Sensitivit
 import { buzz, canBuzz, haptics, setSound, sfx, unlockAudio } from './ui/audio';
 import { DEFAULT_ZOOM, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, cleanZoom, zoomDistance } from './ui/zoom';
 import { playSplash } from './ui/splash';
+import { closeProfile, openProfile, openShots } from './ui/profile';
+import { Tally, addMatch, loadRecord, saveRecord } from './ui/record';
 import type { Stage } from './render/stage';
 import { CAST_KEY, PLAYER_KEY, STYLE, STYLE_KEY, VENUE, VENUES, VENUE_KEY, readAthlete, readCast, type Cast, type PlayerLook } from './render/style';
 import { CHARACTERS, STAT_BARS, VENUE_NAMES, character, lineup, playerPicture, statBar, venuePicture } from './ui/roster';
@@ -266,31 +268,41 @@ window.addEventListener('keydown', (e) => { if (stage && (e.key === 'ArrowLeft' 
 
 const show = (id: string, on: boolean) => { $(id).hidden = !on; };
 function panels(which: string | null) {
-  for (const id of ['menu', 'player', 'match', 'settings', 'how', 'paused', 'result']) show(id, id === which);
+  for (const id of ['menu', 'profile', 'shots', 'player', 'match', 'settings', 'how', 'paused', 'result']) show(id, id === which);
   if (which === 'how' && state === 'menu') show('menu', true);
   show('hud', state === 'play' || state === 'paused');
   if (which === 'player') openStage(); else if (stage) closeStage();
+  closeProfile();
+  if (which === 'profile') openProfile(record, () => calm.matches);
+  if (which === 'shots') openShots(record);
 }
+
+/** Your games so far, and the one being played: it joins them when it is finished. */
+let record = loadRecord();
+let tally = new Tally(0);
 
 function startMatch() {
   unlockAudio();
   game = new Game({ ...settings, profiles: lineup(player, settings.format === 'doubles') });
+  tally = new Tally(game.you);
   state = 'play';
   panels(null);
   void document.documentElement.requestFullscreen?.().catch(() => {});
 }
 $('play').onclick = startMatch;
+// The page closes first, so the phone's back button doesn't reopen it after the match.
+$('firstGame').onclick = () => { if (pageOpen()) history.replaceState(null, ''); startMatch(); };
 $('again').onclick = startMatch;
 // Anything with data-go opens that page; a page's back button goes to 'menu'.
 for (const b of document.querySelectorAll<HTMLElement>('[data-go]')) b.addEventListener('click', () => go(b.dataset.go!));
 /** Pages opened from home are history entries, so the phone's back button closes them. */
+const pageOpen = () => (history.state as { page?: string } | null)?.page;
 function go(page: string) {
-  const open = (history.state as { page?: string } | null)?.page;
-  if (page === 'menu') { if (open) history.back(); else panels('menu'); return; }
+  if (page === 'menu') { if (pageOpen()) history.back(); else panels('menu'); return; }
   history.pushState({ page }, '');
   panels(page);
 }
-addEventListener('popstate', () => { if (state === 'menu') panels((history.state as { page?: string } | null)?.page ?? 'menu'); });
+addEventListener('popstate', () => { if (state === 'menu') panels(pageOpen() ?? 'menu'); });
 let helpInPlay = false;
 $('helpBtn').onclick = () => { if (state === 'play') { state = 'paused'; helpInPlay = true; panels('how'); } };
 $('howBack').onclick = () => {
@@ -362,6 +374,7 @@ function tip(g: Game) {
 function handleEvents() {
   for (const e of game.events.splice(0)) {
     if (state !== 'play') continue;
+    tally.see(e);
     switch (e.type) {
       case 'hit': {
         const shot = SHOTS[e.shot];
@@ -391,7 +404,11 @@ function handleEvents() {
         scene.arena.cheer(game.rally);
         break;
       }
-      case 'over': setTimeout(() => results(e.winner === 'p'), 900); break;
+      case 'over':
+        record = addMatch(record, tally, game.score.p, game.score.a);
+        saveRecord(record);
+        setTimeout(() => results(e.winner === 'p'), 900);
+        break;
       case 'rush': break;
     }
   }
@@ -450,7 +467,6 @@ function results(won: boolean) {
   if (state !== 'play') return;
   state = 'result';
   const g = game, s = g.stats;
-  if (s.longestRally > best) { best = s.longestRally; try { localStorage.setItem('shuttl.best', String(best)); } catch { /* no storage */ } }
   $('resTitle').textContent = `${won ? 'You win' : 'CPU wins'} ${g.score.p}–${g.score.a}`;
   const items: [string, string][] = [
     ['Longest rally', String(s.longestRally)],
@@ -541,11 +557,6 @@ function drawSwipe() {
   ctx.fillStyle = `rgba(232,115,95,${0.85 * trail.alpha})`;
   ctx.beginPath(); ctx.arc(ex, ey, 6, 0, Math.PI * 2); ctx.fill();
 }
-
-// ------------------------------------------------------------------ best rally
-// Kept but not shown yet: it is for the profile page to come.
-let best = 0;
-try { best = Number(localStorage.getItem('shuttl.best')) || 0; } catch { /* no storage */ }
 
 // ------------------------------------------------------------------ loop
 let W = 0, H = 0;
