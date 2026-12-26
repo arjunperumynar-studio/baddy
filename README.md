@@ -35,7 +35,7 @@ Same setup as Crates and Tilecraft (Vite, `base: './'`, the build-time service w
 | `src/render/athlete.ts`, `src/render/strokes.ts` | The realistic players (Character page: Tour pro, Smasher, Operator or Sprinter; Characters in Settings switches everyone to the cartoons). Picking one casts the others as partner and opponents. Each is a skinned model in `public/models/` with a clip for each stroke. `strokes.ts` lines each clip's contact up with the hit, and the racket arm is bent to meet the shuttle. Not downloaded while Characters is Cartoon |
 | `src/render/motion.ts` | How a player is really moving, for the legs and the lean, so nobody runs on the spot |
 | `src/render/people.ts` | The realistic crowd and umpire, shown with the realistic players: eight low-poly people as instanced meshes, with arms raised in the vertex shader |
-| `src/render/textures.ts` | Court mats, concrete, maple planks, cladding, windows, boards, feathers, kit cloth, strings and net mesh, drawn on canvases at start-up |
+| `src/render/textures.ts` | Court mats, concrete, maple planks, cladding, windows, boards, feathers, kit cloth, strings and net mesh, drawn on canvases at start-up. The Textured court (Court in Settings, or `?floor=plain` for the older one) lays shading baked in Blender over them: `public/court/`, made by `scripts/court.py` |
 | `src/render/style.ts` | The art-style feature flag: Polished (default) or Classic; also the venue and player choices |
 | `src/ui/input.ts` | Split-screen touch: floating joystick, double-tap dash, swipe capture. WASD or arrows on a keyboard |
 | `src/ui/roster.ts` | The characters (summary, stats) and venues offered on the Character and Format pages; prices would go here |
@@ -98,7 +98,7 @@ drops in, the mark tips to its lean and "shuttl" rises. Tap to skip; reduced-mot
 
 Home is a 3D shuttle over a list of big words (Play, Character, Format, Profile, Settings). The list is a native scroller that covers
 the screen and snaps to a stop for each word. The words themselves don't scroll: `HomeScroller` moves them, so the chosen one always
-sits in the same place and the next three show below it, smaller and fainter. `ShuttleHome` follows the scroll position, tumbling to that option's pose while its feather
+sits in the same place, the next three show below it, smaller and fainter, and one scrolled past fades out upwards. `ShuttleHome` follows the scroll position, tumbling to that option's pose while its feather
 fills with colour. A sideways drag turns it and moves the list along with it (left for the next option). Until the first scroll the list lifts a little now and then to show it moves.
 Add a page by adding an entry to `HOME_OPTIONS` in `src/ui/home.ts` (its `id` is the page's `data-go` name).
 Home screen in Settings is a feature flag (Shuttle by default, or Court), kept in `localStorage` as `shuttl.home` (`readHome` in

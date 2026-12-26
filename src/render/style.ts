@@ -21,6 +21,21 @@ export const STYLE: ArtStyle = read();
 export const polished = STYLE === 'polished';
 
 /**
+ * Feature flag for the floors: 'textured' uses the court mat and maple boards baked in Blender
+ * (public/court), 'plain' the ones drawn at start-up. ?floor=… wins, then the Court setting, else
+ * textured, except in the Classic look, which keeps its own.
+ */
+export type Floor = 'textured' | 'plain';
+export const FLOOR_KEY = 'shuttl.floor';
+function readFloor(): Floor {
+  try {
+    for (const v of [new URLSearchParams(location.search).get('floor'), localStorage.getItem(FLOOR_KEY)]) if (v === 'textured' || v === 'plain') return v;
+  } catch { /* no window or storage, as in tests */ }
+  return polished ? 'textured' : 'plain';
+}
+export const FLOOR: Floor = readFloor();
+
+/**
  * Where the match is played. 'hall' is the warehouse tournament hall; the others are the venues
  * from the background mocks. Read once at start-up like the Look: ?venue=… in the URL, else the
  * Venue setting. Changing it reloads the page.

@@ -11,7 +11,7 @@ import { playSplash } from './ui/splash';
 import { closeProfile, openProfile, openShots } from './ui/profile';
 import { Tally, addMatch, loadRecord, saveRecord, summary } from './ui/record';
 import type { Stage } from './render/stage';
-import { CAST_KEY, HOME_KEY, PLAYER_KEY, STYLE, STYLE_KEY, VENUE, VENUES, SOUNDS_KEY, VENUE_KEY, readAthlete, readCast, readHome, readSounds, type Cast, type HomeStyle, type PlayerLook } from './render/style';
+import { CAST_KEY, FLOOR, FLOOR_KEY, HOME_KEY, PLAYER_KEY, SOUNDS_KEY, STYLE, STYLE_KEY, VENUE, VENUES, VENUE_KEY, readAthlete, readCast, readHome, readSounds, type Cast, type HomeStyle, type PlayerLook } from './render/style';
 import { CHARACTERS, STAT_BARS, VENUE_NAMES, character, lineup, playerPicture, statBar, venuePicture } from './ui/roster';
 
 // Changing the venue or art style reloads the page; the opening doesn't play again for that.
@@ -135,8 +135,8 @@ setHome(home);
 scene.setLighting('soft');
 function syncSeg() {
   for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
-    const k = seg.dataset.key as keyof AppSettings | 'look' | 'cast' | 'home' | 'sounds';
-    const cur = k === 'look' ? STYLE : k === 'cast' ? cast : k === 'home' ? home : k === 'sounds' ? sounds : String(settings[k]);
+    const k = seg.dataset.key as keyof AppSettings | 'look' | 'floor' | 'cast' | 'home' | 'sounds';
+    const cur = k === 'look' ? STYLE : k === 'floor' ? FLOOR : k === 'cast' ? cast : k === 'home' ? home : k === 'sounds' ? sounds : String(settings[k]);
     for (const b of seg.querySelectorAll<HTMLButtonElement>('button')) b.classList.toggle('on', cur === b.dataset.v);
   }
   for (const sw of document.querySelectorAll<HTMLElement>('[role=switch]')) sw.setAttribute('aria-checked', String(settings[sw.dataset.key as Switch]));
@@ -167,8 +167,9 @@ for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
     if (k === 'lefty') settings.lefty = v === 'true';
     if (k === 'format') { settings.format = v === 'doubles' ? 'doubles' : 'singles'; if (state === 'menu') game = attract(); }
     if (k === 'sensitivity') { const n = Number(v); if (isSensitivity(n)) settings.sensitivity = n; }
-    // The art style is a feature flag read at start-up, so switching it reloads with the new look.
+    // The art style and court are feature flags read at start-up, so switching one reloads with the new look.
     if (k === 'look') { if (v !== STYLE) restartWith(STYLE_KEY, v, 'settings'); return; }
+    if (k === 'floor') { if (v !== FLOOR) restartWith(FLOOR_KEY, v, 'settings'); return; }
     if (k === 'cast') setCast(v === 'cartoon' ? 'cartoon' : '3d');
     if (k === 'home') { setHome(v === 'court' ? 'court' : 'shuttle'); try { localStorage.setItem(HOME_KEY, home); } catch { /* no storage */ } }
     if (k === 'sounds') {

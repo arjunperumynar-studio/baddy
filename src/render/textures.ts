@@ -1,8 +1,8 @@
-/** Textures drawn on canvases at start-up, so the game ships no image files. */
+/** Textures drawn on canvases at start-up. The court mat and hall floor add shading baked in Blender (public/court). */
 import * as THREE from 'three';
 import { COURT } from '../sim/physics';
 import { CORK, FOLDS, SKIRT, SORBET } from '../ui/logo';
-import { polished } from './style';
+import { FLOOR, polished } from './style';
 
 export function canvas(w: number, h: number) {
   const c = document.createElement('canvas');
@@ -283,4 +283,58 @@ export function netTexture() {
   for (let i = 1; i < 64; i += 16) { g.moveTo(i, 0); g.lineTo(i, 64); g.moveTo(0, i); g.lineTo(64, i); }
   g.stroke();
   return tex(c, [70, 9]);
+}
+
+/** Loads one of the textures baked in Blender. */
+const baked = (name: string) => new Promise<HTMLImageElement>((ok, fail) => {
+  const im = new Image();
+  im.onload = () => ok(im); im.onerror = () => fail(new Error(`${name} failed to load`));
+  im.src = `./court/${name}.webp`;
+});
+let matShade: Promise<HTMLImageElement> | null = null;
+let pebble: THREE.Texture | null = null;
+
+/**
+ * The court mat: flat colours and crisp lines drawn here, then shaded with the bake (pebbled grain,
+ * raised line edges, shoe scuffs). The bake is neutral grey, so one file serves every court colour.
+ */
+export function courtMaterial(court: string, surround: string, line = '#ffffff', border?: string): THREE.Material {
+  if (FLOOR === 'plain') return new THREE.MeshLambertMaterial({ map: courtTexture(court, surround, line, border) });
+  const ppm = 160;
+  const { c, g } = canvas(Math.round(MAT_W * ppm), Math.round(MAT_L * ppm));
+  const W = COURT.doublesHalfW, L = COURT.halfL, S = COURT.shortLine, h = 0.02;
+  const bar = (x0: number, x1: number, z0: number, z1: number) => g.fillRect((x0 + MAT_W / 2) * ppm, (z0 + MAT_L / 2) * ppm, (x1 - x0) * ppm, (z1 - z0) * ppm);
+  g.fillStyle = surround; g.fillRect(0, 0, c.width, c.height);
+  if (border) { g.fillStyle = border; bar(-W - 0.36, W + 0.36, -L - 0.36, L + 0.36); }
+  const e = border ? 0.24 : 0.3;
+  g.fillStyle = court; bar(-W - e, W + e, -L - e, L + e);
+  g.fillStyle = line;
+  for (const x of [-W, -COURT.halfW, COURT.halfW, W]) bar(x - h, x + h, -L - h, L + h);
+  for (const z of [-L, L, -S, S, -(L - 0.76), L - 0.76]) bar(-W - h, W + h, z - h, z + h);
+  bar(-h, h, -L, -S); bar(-h, h, S, L);
+  const map = tex(c);
+  matShade ??= baked('mat');
+  matShade.then((im) => {
+    g.globalCompositeOperation = 'hard-light';
+    g.drawImage(im, 0, 0, c.width, c.height);
+    map.needsUpdate = true;
+  }).catch((err) => console.warn(err));
+  if (!pebble) {
+    pebble = new THREE.TextureLoader().load('./court/grain.webp');
+    pebble.wrapS = pebble.wrapT = THREE.RepeatWrapping;
+    pebble.repeat.set(MAT_W / 0.5, MAT_L / 0.5);
+    pebble.anisotropy = 8;
+  }
+  return new THREE.MeshPhongMaterial({ map, normalMap: pebble, normalScale: new THREE.Vector2(0.6, 0.6), specular: 0x4a4a4a, shininess: 36 });
+}
+
+/** The hall's maple floor, `w` by `l` metres. */
+export function floorTexture(w: number, l: number) {
+  if (FLOOR === 'plain') return polished ? plankTexture() : concreteTexture();
+  const t = new THREE.TextureLoader().load('./court/floor.webp');
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(w / 3.75, l / 3.75);
+  t.anisotropy = 8;
+  return t;
 }
