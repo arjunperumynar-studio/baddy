@@ -40,7 +40,7 @@ export class Scene {
   /** The realistic player asked for in each figure's place, or null for the cartoon. */
   private wanted: (AthleteId | null)[] = [null, null, null, null];
   private player: PlayerLook = 'cartoon';
-  /** Drawn instead of the match while the Player page is open. */
+  /** Drawn instead of the match while the Character page is open. */
   private stage: Stage | null = null;
   /** Drawn instead of the match while the home screen is the scrolling one. */
   home: ShuttleHome | null = null;
@@ -160,7 +160,7 @@ export class Scene {
     this.cold = true;
   }
 
-  /** Clears the canvas for the Player page, whose characters are its own copies. */
+  /** Clears the canvas for the Character page, whose characters are its own copies. */
   openStage(region: () => Region, tint: string) {
     this.closeStage();
     this.stage = new Stage(async (id) => {

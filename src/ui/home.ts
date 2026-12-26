@@ -9,8 +9,8 @@ export type HomeId = 'play' | 'player' | 'match' | 'profile' | 'settings';
 /** What home offers, top to bottom. A new page (a shop, say) is one more entry here. */
 export const HOME_OPTIONS: ({ id: HomeId; name: string } & Rest)[] = [
   { id: 'play', name: 'Play', bg: '#ffb3a7', feather: '#ee6a55', lie: [0.62, -0.5], face: 0 },
-  { id: 'player', name: 'Player', bg: '#c9b8f5', feather: '#7d63d6', lie: [1.4, 0.12], face: Math.PI },
-  { id: 'match', name: 'Match', bg: '#a5e2c8', feather: '#1f9a6c', lie: [0.22, -1.12], face: 0 },
+  { id: 'player', name: 'Character', bg: '#c9b8f5', feather: '#7d63d6', lie: [1.4, 0.12], face: Math.PI },
+  { id: 'match', name: 'Format', bg: '#a5e2c8', feather: '#1f9a6c', lie: [0.22, -1.12], face: 0 },
   { id: 'profile', name: 'Profile', bg: '#fff0e6', feather: '#6a5580', lie: [0.35, 2.55], face: 0 },
   { id: 'settings', name: 'Settings', bg: '#ffdf94', feather: '#e09412', lie: [-1.02, 0.42], face: 0 },
 ];
@@ -31,6 +31,13 @@ const TURN = 130;
 /** Where a drag let go at `at`, moving at `speed` options a second, comes to rest: a flick carries it one further. */
 export const landing = (at: number, speed: number, last: number) => clamp(Math.round(at + clamp(speed * 0.15, -0.6, 0.6)), 0, last);
 
+/** How the options after the current one stack up below it: pixels down, size and strength, one to four further on. */
+const BELOW = [[0, 1, 1], [79, 0.5, 0.74], [121, 0.39, 0.5], [155, 0.31, 0.3], [184, 0.26, 0]] as const;
+export function below(d: number): [down: number, size: number, strength: number] {
+  const i = clamp(Math.floor(d), 0, BELOW.length - 2), k = clamp(d - i, 0, 1), a = BELOW[i]!, b = BELOW[i + 1]!;
+  return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+}
+
 interface Hooks {
   /** A tap on an option, before the shuttle has moved: the moment a browser will allow sound. */
   tap: () => void;
@@ -41,7 +48,10 @@ interface Hooks {
 
 export class HomeScroller {
   private list: HTMLElement;
-  private rows: HTMLButtonElement[];
+  /** Empty stops that the list snaps to. */
+  private rows: HTMLElement[];
+  /** The words, held still over the stops and moved only by `update`. */
+  private words: HTMLButtonElement[];
   private dots: HTMLElement[];
   private next: HTMLButtonElement;
   private rowHeight = 1;
@@ -58,14 +68,18 @@ export class HomeScroller {
     const el = (tag: string, text = '') => { const e = document.createElement(tag); e.textContent = text; return e; };
     this.list = root.querySelector<HTMLElement>('.home-list')!;
     this.next = root.querySelector<HTMLButtonElement>('.home-next')!;
-    this.rows = HOME_OPTIONS.map((o, i) => {
+    this.rows = HOME_OPTIONS.map(() => { const r = el('div'); r.className = 'home-stop'; return r; });
+    this.words = HOME_OPTIONS.map((o, i) => {
       const b = document.createElement('button');
       b.append(el('b', o.name), el('span'));
       b.addEventListener('click', () => this.choose(i));
       b.addEventListener('focus', () => { if (!this.busy && b.matches(':focus-visible')) this.goTo(i); });
       return b;
     });
-    this.list.replaceChildren(...this.rows);
+    const words = el('div');
+    words.className = 'home-words';
+    words.append(...this.words);
+    this.list.replaceChildren(words, ...this.rows);
     this.dots = HOME_OPTIONS.map(() => el('i'));
     root.querySelector('.home-rail')!.replaceChildren(...this.dots);
     this.next.addEventListener('click', () => this.goTo(this.current < this.rows.length - 1 ? this.current + 1 : 0));
@@ -74,7 +88,7 @@ export class HomeScroller {
   }
 
   /** The small line under an option: what is chosen there now. */
-  note(id: HomeId, text: string) { this.rows[HOME_OPTIONS.findIndex((o) => o.id === id)]!.lastChild!.textContent = text; }
+  note(id: HomeId, text: string) { this.words[HOME_OPTIONS.findIndex((o) => o.id === id)]!.lastChild!.textContent = text; }
 
   /** After the screen changes size or home comes back: rows may have a new height, and stay on the same option. */
   measure() {
@@ -98,12 +112,18 @@ export class HomeScroller {
       this.next.setAttribute('aria-label', now === last ? 'Back to the first option' : 'Next option');
       this.hooks.passed();
     }
-    this.rows.forEach((r, j) => {
-      const d = Math.abs(j - at);
-      r.style.transform = `translateY(${clamp(j - at, -1, 1) * -10 - this.lift * this.rowHeight * 1.3}px) scale(${1 - 0.48 * smooth(0, 1, d)})`;
-      // Words leave upwards towards the shuttle, so they fade sooner that way.
-      r.style.opacity = String(j < at ? 1 - smooth(0.05, 0.75, d) : (1 - 0.28 * smooth(0, 1, d)) * (1 - smooth(1.1, 1.7, d)));
-      (r.lastChild as HTMLElement).style.opacity = String(1 - smooth(0, 0.45, d));
+    // The chosen word has one fixed place. It holds still until the turn to another option is under way, so
+    // neither the spring settling nor a finger changing direction nudges it.
+    const from = Math.floor(at), shown = from + smooth(0.1, 0.9, at - from);
+    this.words.forEach((r, j) => {
+      const d = Math.abs(j - shown), gone = j < shown, [down, size, strength] = below(d);
+      // The next word grows into that place while the last one fades out of it. The hint lifts only the words below.
+      const y = gone ? 0 : (down - this.lift * 60 * Math.min(1, d)) * (this.rowHeight / 116);
+      r.style.transform = `translateY(${y}px) scale(${gone ? 1 - 0.1 * Math.min(1, d) : size})`;
+      const seen = gone ? 1 - smooth(0, 0.5, d) : strength;
+      r.style.opacity = String(seen);
+      r.style.pointerEvents = seen < 0.1 ? 'none' : '';
+      (r.lastChild as HTMLElement).style.opacity = String(1 - smooth(0, 0.3, d));
     });
     this.dots.forEach((dot, j) => { const near = 1 - clamp(Math.abs(j - at), 0, 1); dot.style.height = `${6 + near * 16}px`; dot.style.opacity = String(0.32 + near * 0.68); });
   }

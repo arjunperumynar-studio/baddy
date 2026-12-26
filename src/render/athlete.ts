@@ -2,7 +2,7 @@
  * A realistic player: a skinned model with its own animation clips (public/models/<name>.glb).
  * Clips are placed by hand each frame so a stroke's contact lands on the moment of the hit, then the
  * racket arm is bent the last bit so the strings meet the shuttle where the match says they did.
- * Loaded only when a realistic player is chosen on the Player page.
+ * Loaded only when a realistic player is chosen on the Character page.
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -59,7 +59,7 @@ export class Athlete implements Avatar {
   private mixer: THREE.AnimationMixer;
   private ready: THREE.AnimationAction;
   private run: THREE.AnimationAction;
-  /** Off court, on the Player page. */
+  /** Off court, on the Character page. */
   private idle: THREE.AnimationAction;
   private walk: THREE.AnimationAction;
   private gait = { walk: 0, run: 0 };

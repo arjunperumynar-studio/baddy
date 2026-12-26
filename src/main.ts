@@ -145,9 +145,9 @@ function syncSeg() {
   $<HTMLImageElement>('homeVenue').src = venuePicture(VENUE);
   const format = `${settings.format === 'doubles' ? 'Doubles' : 'Singles'} to ${settings.points}`;
   $('homeMatch').textContent = format;
-  scroller?.note('play', format);
+  scroller?.note('match', format);
   scroller?.note('player', character(player).name);
-  scroller?.note('match', `${VENUE_NAMES[VENUE]}, ${settings.difficulty} opponent${settings.format === 'doubles' ? 's' : ''}`);
+  scroller?.note('play', `${VENUE_NAMES[VENUE]}, ${settings.difficulty} opponent${settings.format === 'doubles' ? 's' : ''}`);
   scroller?.note('settings', 'Controls and display');
   $('zoomPct').textContent = `${settings.zoom}%`;
   $<HTMLButtonElement>('zoomOut').disabled = settings.zoom <= ZOOM_MIN;
@@ -211,7 +211,7 @@ if (!canBuzz()) {
 syncSeg();
 applyPlayer();
 
-// The Player page: the character stands on a stage of their own, and a swipe brings on the next one.
+// The Character page: the character stands on a stage of their own, and a swipe brings on the next one.
 let stage: Stage | null = null;
 /** Who can be swiped through: the 3D models. The cartoon stands alone when it is chosen in Settings. */
 const LINE = CHARACTERS.filter((c) => c.id !== 'cartoon');

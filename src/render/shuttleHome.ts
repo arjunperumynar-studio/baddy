@@ -1,7 +1,7 @@
 /**
  * The scrolling home's 3D shuttle, and the plain wall behind it that takes its shadow. Each option has
  * a pose and a feather of its own; moving between options tumbles the shuttle and rolls the next feather
- * round. Drawn on the match's canvas, in place of the match, like the Player page's stage.
+ * round. Drawn on the match's canvas, in place of the match, like the Character page's stage.
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -27,6 +27,8 @@ const TAU = Math.PI * 2;
 /** The balance point, a little below halfway because of the cork. */
 const MID = ((START + END) / 2) * Math.cos(CLOSED) - 0.9;
 const FOV = 24;
+/** The shuttle's size next to the largest that fits its part of the screen. What it gives up is left free below it. */
+const SIZE = 0.9;
 
 const clamp = THREE.MathUtils.clamp, mix = THREE.MathUtils.lerp, smooth = (a: number, b: number, v: number) => THREE.MathUtils.smoothstep(v, a, b);
 
@@ -120,8 +122,9 @@ export class ShuttleHome {
     const size = renderer.getSize(this.view), box = this.region(), cam = this.camera;
     const fit = (p: Pose) => Math.max(p.size.y / box.height, p.size.x / box.width) * 1.04;
     cam.aspect = size.x / size.y;
-    cam.position.set(0, 0, (mix(fit(a), fit(b), near) * size.y) / 2 / Math.tan(THREE.MathUtils.degToRad(FOV / 2)));
-    cam.setViewOffset(size.x, size.y, size.x / 2 - (box.left + box.width / 2), size.y / 2 - (box.top + box.height / 2), size.x, size.y);
+    const scale = mix(fit(a), fit(b), near), up = ((1 - SIZE) / 2) * mix(a.size.y, b.size.y, near) / scale;
+    cam.position.set(0, 0, ((scale / SIZE) * size.y) / 2 / Math.tan(THREE.MathUtils.degToRad(FOV / 2)));
+    cam.setViewOffset(size.x, size.y, size.x / 2 - (box.left + box.width / 2), size.y / 2 - (box.top + box.height / 2 - up), size.x, size.y);
     renderer.render(this.scene, cam);
   }
 
