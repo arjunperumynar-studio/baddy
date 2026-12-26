@@ -2,7 +2,7 @@
  * The match simulation: bodies, shuttle, rally rules, scoring, the opponent AI and the player's
  * timing window. No rendering here, so a whole match can run headless in tests.
  */
-import { COURT, DT, copy, hdist, predict, solveLaunch, speed, step, v3, type V3 } from './physics';
+import { COURT, DT, copy, hdist, predict, repace, solveLaunch, speed, step, v3, type V3 } from './physics';
 import { SHOTS, aimPoint, shotFor, type ShotKey, type Swipe } from './shots';
 import { defaultProfile, effectiveStats, type PlayerStats, type Profile } from './profile';
 
@@ -640,7 +640,7 @@ export class Game {
     if (mishit) v = { x: v.x * 0.9, y: v.y, z: v.z * 0.9 };
     if (scale !== 1) v = { x: v.x * scale, y: v.y * scale, z: v.z * scale };
     const boost = (rush ? 1.2 : perfect ? 1.06 : 1) * pl.stats.power;
-    if (boost !== 1 && shot.pace === 'smash') v = { x: v.x * boost, y: v.y * boost, z: v.z * boost };
+    if (boost !== 1 && shot.pace === 'smash') v = mishit || scale !== 1 ? { x: v.x * boost, y: v.y * boost, z: v.z * boost } : repace(from, { x: tx, z: -s * tz }, angle ?? shot.angle, v, boost);
     sh.v = v;
     sh.p = from;
     sh.serve = key === 'serveLong' || key === 'serveShort' ? { fromX: body.x } : null;

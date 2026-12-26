@@ -59,7 +59,7 @@ export const VENUE: Venue = readVenue();
  * setting (see `Cast`). The others are realistic models: picking one casts the rest as partner and
  * opponents, with a matching crowd. Their files are fetched only when the setting is '3d'.
  */
-export const ATHLETES = ['tourpro', 'smasher', 'operator', 'sprinter'] as const;
+export const ATHLETES = ['tourpro', 'smasher', 'operator', 'sprinter', 'wall', 'ace'] as const;
 export type AthleteId = typeof ATHLETES[number];
 export type PlayerLook = 'cartoon' | AthleteId;
 const isPlayer = (v: string | null): v is PlayerLook => v === 'cartoon' || (ATHLETES as readonly string[]).includes(v ?? '');
