@@ -97,7 +97,7 @@ drops in, the mark tips to its lean and "shuttl" rises. Tap to skip; reduced-mot
 
 Home is a 3D shuttle over a list of big words (Play, Character, Format, Profile, Settings). The list is a native scroller that covers
 the screen and snaps to a stop for each word. The words themselves don't scroll: `HomeScroller` moves them, so the chosen one always
-sits in the same place and the next three show below it, smaller and fainter. `ShuttleHome` follows the scroll position, tumbling to that option's pose while its feather
+sits in the same place, the next three show below it, smaller and fainter, and one scrolled past fades out upwards. `ShuttleHome` follows the scroll position, tumbling to that option's pose while its feather
 fills with colour. A sideways drag turns it and moves the list along with it (left for the next option). Until the first scroll the list lifts a little now and then to show it moves.
 Add a page by adding an entry to `HOME_OPTIONS` in `src/ui/home.ts` (its `id` is the page's `data-go` name).
 Home screen in Settings is a feature flag (Shuttle by default, or Court), kept in `localStorage` as `shuttl.home` (`readHome` in

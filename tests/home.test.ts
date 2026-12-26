@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FEATHERS, spacing } from '../src/render/shuttleHome';
 import { readHome } from '../src/render/style';
-import { below, HOME_OPTIONS, hintLift, landing } from '../src/ui/home';
+import { above, below, HOME_OPTIONS, hintLift, landing } from '../src/ui/home';
 
 describe('scrolling home', () => {
   it('gives every option a feather of its own', () => {
@@ -24,6 +24,13 @@ describe('scrolling home', () => {
     }
     expect(below(3)[2]).toBeGreaterThan(0);
     expect(below(4)[2]).toBe(0);
+  });
+  it('lifts a passed option gradually, gone by the time the next has taken its place', () => {
+    expect(above(0)).toEqual([-0, 1, 1]);
+    expect(above(0.5)[2]).toBeGreaterThan(0.3);
+    expect(above(1)[2]).toBe(0);
+    expect(above(2)).toEqual(above(1));
+    expect(above(0.6)[0]).toBeLessThan(above(0.3)[0]);
   });
   it('hints by lifting less than half an option, and comes back to rest', () => {
     expect(hintLift(1)).toBe(0);
