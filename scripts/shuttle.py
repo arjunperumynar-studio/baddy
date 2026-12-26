@@ -221,10 +221,23 @@ def bake(o, kind, w, h, samples, build=None, **kw):
     o.data.materials.clear(); o.data.materials.append(m); S.cycles.samples = samples
     bpy.ops.object.bake(type=kind, margin=8, **kw)
     a = np.empty(w * h * 4, 'f4'); img.pixels.foreach_get(a); o.data.materials.clear(); return a.reshape(h, w, 4)[::-1, :, :3]
+PEBBLES = 11     # to a centimetre
+def creases(t, out):
+    """How deep the colour sits: darker in the creases, and no two pebbles quite alike."""
+    co = t.nodes.new('ShaderNodeTexCoord'); edge, cell = t.nodes.new('ShaderNodeTexVoronoi'), t.nodes.new('ShaderNodeTexVoronoi')
+    edge.feature = 'DISTANCE_TO_EDGE'
+    for x in (edge, cell): x.inputs['Scale'].default_value = PEBBLES; t.links.new(co.outputs['Object'], x.inputs['Vector'])
+    ramp, tone, mul = t.nodes.new('ShaderNodeMapRange'), t.nodes.new('ShaderNodeMapRange'), t.nodes.new('ShaderNodeMath'); mul.operation = 'MULTIPLY'
+    ramp.interpolation_type = 'SMOOTHSTEP'
+    for n, top, lo, hi in ((ramp, .14, .72, 1), (tone, 1, .88, 1)): n.inputs['From Max'].default_value = top; n.inputs['To Min'].default_value = lo; n.inputs['To Max'].default_value = hi
+    t.links.new(edge.outputs['Distance'], ramp.inputs['Value']); t.links.new(cell.outputs['Color'], tone.inputs['Value'])
+    t.links.new(ramp.outputs[0], mul.inputs[0]); t.links.new(tone.outputs[0], mul.inputs[1])
+    e = t.nodes.new('ShaderNodeEmission'); t.links.new(mul.outputs[0], e.inputs['Color'])
+    t.links.new(e.outputs[0], next(n for n in t.nodes if n.type == 'OUTPUT_MATERIAL').inputs['Surface'])
 def grain(t, out):
-    """Fine kid leather: small pebbles, a few long creases."""
+    """Pebbled leather: rounded pebbles with creases between them, finer grain on top, and a slow unevenness."""
     N_ = t.nodes.new; co = N_('ShaderNodeTexCoord'); prev = None
-    for kind, scale, dist, strength in (('v', 17, .012, .55), ('v', 38, .006, .4), ('n', 3.2, .03, .25)):
+    for kind, scale, dist, strength in (('v', PEBBLES, .035, .85), ('v', 30, .008, .4), ('n', 3.2, .03, .25)):
         x = N_('ShaderNodeTexVoronoi' if kind == 'v' else 'ShaderNodeTexNoise'); x.inputs['Scale'].default_value = scale
         if kind == 'v': x.feature = 'SMOOTH_F1'; x.inputs['Smoothness'].default_value = .35
         else: x.inputs['Detail'].default_value = 5
@@ -253,6 +266,7 @@ def main():
         d.data = d.data.copy()
     shade_v = bake(vane, 'AO', 256, 768, 200); S.world.light_settings.distance = .7; shade_c = bake(cork, 'AO', 512, 256, 200)
     nrm = bake(cork, 'NORMAL', 2048, 1024, 16, grain, normal_space='TANGENT')
+    skin = bake(cork, 'EMIT', 2048, 1024, 16, creases)
     from PIL import ImageFilter
     soft = np.asarray(save(shade_v, OUT + '/ao_v.png').filter(ImageFilter.GaussianBlur(4)).resize((TW, TH), Image.LANCZOS), 'f4')[..., 0] / 255
     print('vane shade', soft.min(), soft.max(), np.median(soft)); soft = np.clip(soft / np.percentile(soft, 85), 0, 1)
@@ -265,7 +279,7 @@ def main():
     save(np.dstack([rgb, al]), OUT + '/feather.png')
     n = np.asarray(Image.open(OUT + '/f_n.png'), 'f4') / 255; a = n[..., 3:]; n = np.where(a > .02, n[..., :3] / np.maximum(a, 1e-3), (.5, .5, 1))
     save(np.where(a > .5, n, (.5, .5, 1)), OUT + '/feather_n.png')
-    c = shade_c[..., 0]; c = np.clip(c / np.percentile(c, 90), 0, 1); save(np.dstack([1 - (1 - c) * .7] * 3), OUT + '/cork.png'); save(nrm, OUT + '/cork_n.png', (1536, 768))
+    c = shade_c[..., 0]; c = np.clip(c / np.percentile(c, 90), 0, 1); c = np.asarray(Image.fromarray((c * 255).astype('u1')).resize((2048, 1024), Image.BICUBIC), 'f4') / 255; save((1 - (1 - c) * .7)[..., None] * skin, OUT + '/cork.png', (1536, 768)); save(nrm, OUT + '/cork_n.png', (1536, 768))
     # ---------- 4. export ----------
     for d in copies: bpy.data.objects.remove(d)
     for o in (vane, quill, thread, cork, band): o.matrix_world.identity(); o.location = (0, 0, 0)

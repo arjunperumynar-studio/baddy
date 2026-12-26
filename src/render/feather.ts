@@ -69,7 +69,7 @@ export class ShuttleParts {
 
   quill() { return new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42 }); }
   thread() { return new THREE.MeshStandardMaterial({ color: '#f1e2d2', roughness: 0.7 }); }
-  cork() { return new THREE.MeshStandardMaterial({ ...this.leather, color: '#4a3c5d', roughness: 0.45, normalScale: new THREE.Vector2(0.6, 0.6) }); }
+  cork() { return new THREE.MeshStandardMaterial({ ...this.leather, color: '#544569', roughness: 0.45, normalScale: new THREE.Vector2(0.6, 0.6) }); }
   band() { return new THREE.MeshStandardMaterial({ color: '#ffb3a7', roughness: 0.5 }); }
 
   dispose() {
