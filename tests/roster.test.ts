@@ -9,6 +9,13 @@ describe('characters', () => {
     expect(character('cartoon').stats).toEqual({ power: 1, speed: 1, stamina: 1 });
     expect(statBar(1)).toBe(50);
   });
+  it('keeps the characters clearly apart from each other', () => {
+    const gap = (a: (typeof CHARACTERS)[number], b: (typeof CHARACTERS)[number]) =>
+      Math.max(...(['power', 'speed', 'stamina'] as const).map((k) => Math.abs(a.stats[k] - b.stats[k])));
+    for (const a of CHARACTERS) for (const b of CHARACTERS) {
+      if (a !== b && a.id !== 'cartoon' && b.id !== 'cartoon') expect(gap(a, b), `${a.id} and ${b.id}`).toBeGreaterThanOrEqual(0.1);
+    }
+  });
   it('gives everyone in the match the stats of the character they look like', () => {
     for (const you of ATHLETES) {
       const crew = castFor(you);
