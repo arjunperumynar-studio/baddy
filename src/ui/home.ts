@@ -1,6 +1,7 @@
 /**
  * The scrolling home: big words over a 3D shuttle that tumbles as you move between them. The words are
- * a real scroller covering the screen, so a swipe anywhere moves them with the phone's own feel.
+ * a real scroller covering the screen, so a swipe anywhere moves them with the phone's own feel. Turning
+ * the shuttle with a sideways drag moves them too.
  */
 import type { ShuttleHome, Rest } from '../render/shuttleHome';
 
@@ -25,6 +26,11 @@ const HINT_AFTER = 2.2, HINT_EVERY = 4.5, HINT = 1.1;
  */
 export const hintLift = (wait: number) => (wait < 0 && wait > -HINT ? Math.sin((Math.PI * -wait) / HINT) ** 2 * 0.2 : 0);
 
+/** Sideways pixels that turn the shuttle on by one option. */
+const TURN = 130;
+/** Where a drag let go at `at`, moving at `speed` options a second, comes to rest: a flick carries it one further. */
+export const landing = (at: number, speed: number, last: number) => clamp(Math.round(at + clamp(speed * 0.15, -0.6, 0.6)), 0, last);
+
 interface Hooks {
   /** A tap on an option, before the shuttle has moved: the moment a browser will allow sound. */
   tap: () => void;
@@ -45,6 +51,8 @@ export class HomeScroller {
   private moved = false;
   private wait = HINT_AFTER;
   private lift = 0;
+  /** Where a sideways drag is coming to rest. */
+  private target = 0;
 
   constructor(root: HTMLElement, private shuttle: ShuttleHome, private hooks: Hooks) {
     const el = (tag: string, text = '') => { const e = document.createElement(tag); e.textContent = text; return e; };
@@ -100,7 +108,7 @@ export class HomeScroller {
     this.dots.forEach((dot, j) => { const near = 1 - clamp(Math.abs(j - at), 0, 1); dot.style.height = `${6 + near * 16}px`; dot.style.opacity = String(0.32 + near * 0.68); });
   }
 
-  private goTo(i: number) { this.list.scrollTo({ top: i * this.rowHeight, behavior: this.shuttle.still ? 'auto' : 'smooth' }); }
+  private goTo(i: number) { this.target = i; this.list.scrollTo({ top: i * this.rowHeight, behavior: this.shuttle.still ? 'auto' : 'smooth' }); }
 
   /** Rolls the option in if it isn't there yet, lets the shuttle jump (or fly off, for Play), then opens it. */
   private choose(i: number) {
@@ -115,15 +123,54 @@ export class HomeScroller {
     }, away && !still ? 480 : 0);
   }
 
-  /** A sideways drag turns the shuttle; up and down belong to the scroller, which cancels the pointer. */
+  /**
+   * A sideways drag turns the shuttle, and the list with it: left for the next option, right for the one
+   * before. Past either end it only spins, and springs back. Up and down belong to the scroller, which
+   * cancels the pointer.
+   */
   private spin() {
-    let from: { id: number; x: number; t: number } | null = null;
-    this.list.addEventListener('pointerdown', (e) => { if (e.isPrimary) { from = { id: e.pointerId, x: e.clientX, t: e.timeStamp }; this.wait = HINT_EVERY; this.lift = 0; } });
+    let from: { id: number; x: number; y: number; t: number; at: number; speed: number } | null = null, turning = false;
+    const last = this.rows.length - 1;
+    this.list.addEventListener('pointerdown', (e) => {
+      turning = false;
+      if (!e.isPrimary || this.busy) return;
+      from = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, at: 0, speed: 0 };
+      this.wait = HINT_EVERY; this.lift = 0;
+    });
     window.addEventListener('pointermove', (e) => {
       if (!from || e.pointerId !== from.id) return;
-      this.shuttle.drag((e.clientX - from.x) * 0.012, (e.timeStamp - from.t) / 1000);
-      from = { id: e.pointerId, x: e.clientX, t: e.timeStamp };
+      const dx = e.clientX - from.x;
+      if (!turning) {
+        if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(e.clientY - from.y)) return;
+        turning = true;
+        // Snapping would fight the finger: it is off until the list has settled again.
+        this.list.style.scrollSnapType = 'none';
+        from.at = this.list.scrollTop / this.rowHeight;
+      }
+      const dt = Math.max(0.004, (e.timeStamp - from.t) / 1000), step = -dx / TURN, to = from.at + step;
+      from.speed += (step / dt - from.speed) * 0.4;
+      from.at = clamp(to, 0, last);
+      from.x = e.clientX; from.t = e.timeStamp;
+      this.list.scrollTop = from.at * this.rowHeight;
+      this.shuttle.drag((from.at - to) * TURN * 0.012, dt);
     });
-    for (const end of ['pointerup', 'pointercancel']) window.addEventListener(end, () => { from = null; this.shuttle.drop(); });
+    const end = (e: PointerEvent) => {
+      if (!from || e.pointerId !== from.id) return;
+      // A finger that stopped before lifting isn't a flick.
+      if (turning) this.settle(landing(from.at, e.timeStamp - from.t > 80 ? 0 : from.speed, last));
+      from = null;
+      this.shuttle.drop();
+    };
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    // A drag that ends on a word is not a tap on it.
+    this.list.addEventListener('click', (e) => { if (turning && e.detail) { e.stopPropagation(); turning = false; } }, true);
+    this.list.addEventListener('scrollend', () => { if (!from && this.list.style.scrollSnapType) this.settle(this.target); });
+  }
+
+  /** Rolls on to an option after a drag, and hands the list back to the phone's own snapping once there. */
+  private settle(i: number) {
+    if (Math.abs(this.list.scrollTop - i * this.rowHeight) < 1.5) this.list.style.scrollSnapType = '';
+    else this.goTo(i);
   }
 }

@@ -90,7 +90,7 @@ export class ShuttleHome {
   /** Back on the home screen after a match or a page. */
   back() { this.leaving = false; }
 
-  /** Turned in the fingers by a sideways drag; it settles back to its own feather once let go. */
+  /** Turned further in the fingers when there is no option left to roll to; it settles back to its own feather once let go. */
   drag(radians: number, dt: number) {
     this.held = true;
     this.spin += radians;
