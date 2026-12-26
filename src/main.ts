@@ -3,7 +3,7 @@ import { EARLY, Game, type Settings, type SwingRead } from './sim/game';
 import { SHOTS, type Swipe } from './sim/shots';
 import { Scene } from './render/scene';
 import { DEFAULT_SENSITIVITY, Input, isSensitivity, stickRadius, type Sensitivity } from './ui/input';
-import { buzz, canBuzz, haptics, setSound, sfx, unlockAudio, wakeAudio } from './ui/audio';
+import { buzz, canBuzz, haptics, hushAudio, setSound, setSounds, sfx, unlockAudio, wakeAudio } from './ui/audio';
 import { HOME_OPTIONS, HomeScroller } from './ui/home';
 import { ShuttleHome } from './render/shuttleHome';
 import { DEFAULT_ZOOM, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, cleanZoom, zoomDistance } from './ui/zoom';
@@ -11,7 +11,7 @@ import { playSplash } from './ui/splash';
 import { closeProfile, openProfile, openShots } from './ui/profile';
 import { Tally, addMatch, loadRecord, saveRecord, summary } from './ui/record';
 import type { Stage } from './render/stage';
-import { CAST_KEY, HOME_KEY, PLAYER_KEY, STYLE, STYLE_KEY, VENUE, VENUES, VENUE_KEY, readAthlete, readCast, readHome, type Cast, type HomeStyle, type PlayerLook } from './render/style';
+import { CAST_KEY, HOME_KEY, PLAYER_KEY, STYLE, STYLE_KEY, VENUE, VENUES, SOUNDS_KEY, VENUE_KEY, readAthlete, readCast, readHome, readSounds, type Cast, type HomeStyle, type PlayerLook } from './render/style';
 import { CHARACTERS, STAT_BARS, VENUE_NAMES, character, lineup, playerPicture, statBar, venuePicture } from './ui/roster';
 
 // Changing the venue or art style reloads the page; the opening doesn't play again for that.
@@ -104,6 +104,7 @@ function setCast(to: Cast) {
 }
 
 // ------------------------------------------------------------------ home
+let sounds = readSounds();
 let home: HomeStyle = readHome(), scroller: HomeScroller | null = null, shuttleHome: ShuttleHome | null = null;
 /** Puts up the chosen home screen: the scrolling shuttle, or buttons over a live rally. */
 function setHome(to: HomeStyle) {
@@ -134,8 +135,8 @@ setHome(home);
 scene.setLighting('soft');
 function syncSeg() {
   for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
-    const k = seg.dataset.key as keyof AppSettings | 'look' | 'cast' | 'home';
-    const cur = k === 'look' ? STYLE : k === 'cast' ? cast : k === 'home' ? home : String(settings[k]);
+    const k = seg.dataset.key as keyof AppSettings | 'look' | 'cast' | 'home' | 'sounds';
+    const cur = k === 'look' ? STYLE : k === 'cast' ? cast : k === 'home' ? home : k === 'sounds' ? sounds : String(settings[k]);
     for (const b of seg.querySelectorAll<HTMLButtonElement>('button')) b.classList.toggle('on', cur === b.dataset.v);
   }
   for (const sw of document.querySelectorAll<HTMLElement>('[role=switch]')) sw.setAttribute('aria-checked', String(settings[sw.dataset.key as Switch]));
@@ -170,6 +171,12 @@ for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
     if (k === 'look') { if (v !== STYLE) restartWith(STYLE_KEY, v, 'settings'); return; }
     if (k === 'cast') setCast(v === 'cartoon' ? 'cartoon' : '3d');
     if (k === 'home') { setHome(v === 'court' ? 'court' : 'shuttle'); try { localStorage.setItem(HOME_KEY, home); } catch { /* no storage */ } }
+    if (k === 'sounds') {
+      sounds = v === 'classic' ? 'classic' : 'court';
+      try { localStorage.setItem(SOUNDS_KEY, sounds); } catch { /* no storage */ }
+      setSounds(sounds); unlockAudio();
+      sfx.hit('smash', { q: 0, perfect: true, mishit: false }, true);
+    }
     if (k === 'zoom') settings.zoom = v === 'reset' ? DEFAULT_ZOOM : cleanZoom(settings.zoom + Number(v) * ZOOM_STEP);
     applySettings();
     save(); syncSeg();
@@ -348,7 +355,7 @@ $('resume').onclick = () => { state = 'play'; panels(null); };
 const toMenu = () => { state = 'menu'; game = attract(); panels('menu'); };
 $('quit').onclick = toMenu;
 $('toMenu').onclick = toMenu;
-document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') { state = 'paused'; panels('paused'); } });
+document.addEventListener('visibilitychange', () => { hushAudio(document.hidden); if (document.hidden && state === 'play') { state = 'paused'; panels('paused'); } });
 
 // ------------------------------------------------------------------ HUD
 let calloutTimer = 0;
@@ -414,34 +421,35 @@ function handleEvents() {
       case 'hit': {
         const shot = SHOTS[e.shot];
         const mine = e.slot === game.you, smash = shot.pace === 'smash';
-        sfx.hit(shot.pace, e, mine);
+        sfx.hit(e.shot, e, mine, e.who !== game.me.team, game.sh.p.x, game.rally);
         if (mine) {
           // Only a perfectly timed smash (or a Rush one) shakes the screen, and only a little.
           if (shot.overhead && smash && (e.perfect || e.rush) && !calm.matches) scene.kick(e.rush ? 0.35 : 0.24);
-          if (e.rush) callout('RUSH!', 'perfect');
+          if (e.rush) { sfx.boom(); callout('RUSH!', 'perfect'); }
           else if (e.shot === 'dive') callout('Dive!', 'good');
           else if (e.mishit) callout('Mishit!', 'bad');
           else if (e.perfect) callout('Perfect', 'perfect');
           buzz(e.mishit ? [8, 30, 8] : smash ? (e.perfect ? 40 : 25) : e.perfect ? 15 : 8);
         }
-        if (game.rally === 20) sfx.crowd(20);
+        if (game.rally === 20) sfx.longRally();
         break;
       }
       case 'whiff': if (e.slot === game.you) callout(e.reason, 'bad'); break;
-      case 'land': sfx.land(); if (e.inside) buzz(20); break;
+      case 'land': sfx.land(e.at.x); if (e.inside) buzz(20); break;
       case 'swing': if (e.slot === game.you) showRead(e.read); break;
       case 'point': {
         const mine = e.winner === 'p';
         const partner = mine && e.reason === 'Winner' && game.sh.lastSlot !== game.you;
         const text = mine ? (e.reason === 'Winner' ? (partner ? 'Partner winner!' : 'Winner!') : `${e.reason}: your point`) : e.reason === 'Winner' ? 'Point to CPU' : `${e.reason}: CPU point`;
         callout(text, mine ? 'good' : 'bad');
-        sfx.crowd(game.rally);
+        sfx.point(game.rally);
         scene.arena.cheer(game.rally);
         break;
       }
       case 'over':
         record = addMatch(record, tally, game.score.p, game.score.a);
         saveRecord(record);
+        sfx.over(e.winner === 'p');
         setTimeout(() => results(e.winner === 'p'), 900);
         break;
       case 'rush': break;
@@ -457,7 +465,25 @@ function footwork(dt: number) {
   feet.vx = vx; feet.vz = vz; feet.wait -= dt;
   if (state !== 'play' || game.mode !== 'rally' || feet.wait > 0 || was < 4 || braking < 16) return;
   feet.wait = 0.7;
-  sfx.squeak(Math.min(1, (was - 4) / 2));
+  sfx.squeak(Math.min(1, (was - 4) / 2), game.P.x);
+}
+/** A footfall for every stride anyone takes. */
+const strides = new Map<number, number>();
+function footsteps(dt: number) {
+  if (state !== 'play' || game.mode !== 'rally') return;
+  for (const { slot, team, body } of game.players) {
+    const speed = Math.hypot(body.vx, body.vz);
+    if (speed < 0.8) { strides.set(slot, 0.4); continue; }
+    // Faster means longer strides.
+    const gone = (strides.get(slot) ?? 0) + (speed * dt * game.timeScale) / (0.65 + speed * 0.1);
+    strides.set(slot, gone % 1);
+    if (gone >= 1) sfx.step(body.x, team === game.me.team);
+  }
+}
+/** What the stands and the venue should sound like now. */
+function atmosphere() {
+  const g = game;
+  sfx.mood({ playing: state === 'play' || state === 'result', mode: g.mode, shots: g.rally, matchPoint: g.matchPoint, rushReady: g.rushMeter >= 100, netted: g.sh.netHit, x: g.sh.p.x });
 }
 
 // ------------------------------------------------------------------ power and timing readout
@@ -615,6 +641,8 @@ function frame(now: number) {
   if (state === 'menu' && game.mode === 'over') game = attract();
   handleEvents();
   footwork(dt);
+  footsteps(dt);
+  atmosphere();
   if (state === 'play') hud();
   const preview = state === 'play' && draft ? game.previewTarget(draft) : null;
   livePower();
