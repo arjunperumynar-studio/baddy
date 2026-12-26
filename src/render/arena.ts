@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { COURT } from '../sim/physics';
 import { Figure, type Look, type Pose } from './figure';
-import { MAT_L, MAT_W, brandTexture, concreteTexture, courtTexture, netTexture, plankTexture, wallTexture, windowTexture } from './textures';
+import { MAT_L, MAT_W, brandTexture, courtMaterial, floorTexture, netTexture, wallTexture, windowTexture } from './textures';
 import { VENUE, polished } from './style';
 import { Fans, type Seat } from './fans';
 import type { People } from './people';
@@ -54,7 +54,7 @@ export class Arena {
       return;
     }
     // Floor, walls, roof.
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(HALL.x * 2, HALL.zFront - HALL.zBack), new THREE.MeshLambertMaterial({ map: polished ? plankTexture() : concreteTexture() }));
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(HALL.x * 2, HALL.zFront - HALL.zBack), new THREE.MeshLambertMaterial({ map: floorTexture(HALL.x * 2, HALL.zFront - HALL.zBack) }));
     floor.rotation.x = -Math.PI / 2;
     floor.position.z = (HALL.zFront + HALL.zBack) / 2;
     g.add(floor);
@@ -76,7 +76,7 @@ export class Arena {
 
     // Courts: the show court, then practice courts either side.
     this.showCourt();
-    const practice = new THREE.MeshLambertMaterial({ map: courtTexture('#c9b8f2', '#b6a3e8') });
+    const practice = courtMaterial('#c9b8f2', '#b6a3e8');
     for (const x of SIDE_X) {
       for (const z of [0]) {
         const c = new THREE.Mesh(new THREE.PlaneGeometry(MAT_W, MAT_L), practice);
@@ -103,7 +103,7 @@ export class Arena {
   }
 
   private showCourt() {
-    const show = new THREE.Mesh(new THREE.PlaneGeometry(MAT_W, MAT_L), new THREE.MeshLambertMaterial({ map: courtTexture('#8fd0b9', '#79bfa6', '#ffffff', '#ffb3a7') }));
+    const show = new THREE.Mesh(new THREE.PlaneGeometry(MAT_W, MAT_L), courtMaterial('#8fd0b9', '#79bfa6', '#ffffff', '#ffb3a7'));
     show.rotation.x = -Math.PI / 2; show.position.y = 0.01;
     this.group.add(show);
   }

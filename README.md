@@ -35,7 +35,7 @@ Same setup as Crates and Tilecraft (Vite, `base: './'`, the build-time service w
 | `src/render/athlete.ts`, `src/render/strokes.ts` | The realistic players (Character page: Tour pro, Smasher, Operator or Sprinter; Characters in Settings switches everyone to the cartoons). Picking one casts the others as partner and opponents. Each is a skinned model in `public/models/` with a clip for each stroke. `strokes.ts` lines each clip's contact up with the hit, and the racket arm is bent to meet the shuttle. Not downloaded while Characters is Cartoon |
 | `src/render/motion.ts` | How a player is really moving, for the legs and the lean, so nobody runs on the spot |
 | `src/render/people.ts` | The realistic crowd and umpire, shown with the realistic players: eight low-poly people as instanced meshes, with arms raised in the vertex shader |
-| `src/render/textures.ts` | Court mats, concrete, maple planks, cladding, windows, boards, feathers, kit cloth, strings and net mesh, drawn on canvases at start-up |
+| `src/render/textures.ts` | Court mats, concrete, maple planks, cladding, windows, boards, feathers, kit cloth, strings and net mesh, drawn on canvases at start-up. The Textured court (Court in Settings, or `?floor=plain` for the older one) lays shading baked in Blender over them: `public/court/`, made by `scripts/court.py` |
 | `src/render/style.ts` | The art-style feature flag: Polished (default) or Classic; also the venue and player choices |
 | `src/ui/input.ts` | Split-screen touch: floating joystick, double-tap dash, swipe capture. WASD or arrows on a keyboard |
 | `src/ui/roster.ts` | The characters (summary, stats) and venues offered on the Character and Format pages; prices would go here |
