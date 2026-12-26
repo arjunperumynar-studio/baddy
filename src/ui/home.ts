@@ -37,6 +37,8 @@ export function below(d: number): [down: number, size: number, strength: number]
   const i = clamp(Math.floor(d), 0, BELOW.length - 2), k = clamp(d - i, 0, 1), a = BELOW[i]!, b = BELOW[i + 1]!;
   return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 }
+/** An option scrolled past goes on up towards the shuttle, shrinking and fading until it is gone one further on. */
+export const above = (d: number): [down: number, size: number, strength: number] => [-84 * Math.min(1, d), 1 - 0.3 * Math.min(1, d), 1 - smooth(0.08, 1, d)];
 
 interface Hooks {
   /** A tap on an option, before the shuttle has moved: the moment a browser will allow sound. */
@@ -116,14 +118,13 @@ export class HomeScroller {
     // neither the spring settling nor a finger changing direction nudges it.
     const from = Math.floor(at), shown = from + smooth(0.1, 0.9, at - from);
     this.words.forEach((r, j) => {
-      const d = Math.abs(j - shown), gone = j < shown, [down, size, strength] = below(d);
-      // The next word grows into that place while the last one fades out of it. The hint lifts only the words below.
-      const y = gone ? 0 : (down - this.lift * 60 * Math.min(1, d)) * (this.rowHeight / 116);
-      r.style.transform = `translateY(${y}px) scale(${gone ? 1 - 0.1 * Math.min(1, d) : size})`;
-      const seen = gone ? 1 - smooth(0, 0.5, d) : strength;
-      r.style.opacity = String(seen);
-      r.style.pointerEvents = seen < 0.1 ? 'none' : '';
-      (r.lastChild as HTMLElement).style.opacity = String(1 - smooth(0, 0.3, d));
+      const d = Math.abs(j - shown), gone = j < shown, [down, size, strength] = gone ? above(d) : below(d);
+      // The next word grows into that place while the last one rises out of it. The hint lifts only the words below.
+      const y = (down - (gone ? 0 : this.lift * 60 * Math.min(1, d))) * (this.rowHeight / 116);
+      r.style.transform = `translateY(${y}px) scale(${size})`;
+      r.style.opacity = String(strength);
+      r.style.pointerEvents = strength < 0.1 ? 'none' : '';
+      (r.lastChild as HTMLElement).style.opacity = String(1 - smooth(0, 0.4, d));
     });
     this.dots.forEach((dot, j) => { const near = 1 - clamp(Math.abs(j - at), 0, 1); dot.style.height = `${6 + near * 16}px`; dot.style.opacity = String(0.32 + near * 0.68); });
   }
