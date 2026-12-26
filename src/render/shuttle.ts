@@ -5,7 +5,7 @@
  * small canvas, which goes with the page.
  */
 import * as THREE from 'three';
-import { BARE, CLOSED, END, LENGTH, START, vaneGeometry } from './feather';
+import { BARE, CLOSED, END, LENGTH, START, type ShuttleParts } from './feather';
 
 export interface Feathers { color: string; /** 0 to 1: how much of the feather is dyed. */ fill: number }
 interface Options {
@@ -21,27 +21,6 @@ const COUNT = 16, STEP = (2 * Math.PI) / COUNT;
 /** Seconds to open or close. */
 const TURN = 0.9;
 const { clamp, lerp } = THREE.MathUtils;
-
-/** A cream feather dyed up to `fill`, with barbs running up and out from the quill. */
-function vaneTexture({ color, fill }: Feathers, seed: number) {
-  const W = 256, H = 768, rise = 60, cream = '#fffaf3';
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
-  const x = c.getContext('2d')!;
-  let s = seed;
-  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  x.fillStyle = cream; x.fillRect(0, 0, W, H);
-  // Any dye at all shows, however small the share.
-  const top = fill > 0 ? H * (1 - Math.max(0.06, fill)) : H * 2;
-  for (const d of [-1, 1]) for (let y = -10; y < H + rise + 10; y += 3) {
-    const dyed = y > top + rnd() * 10 - 5;
-    x.strokeStyle = dyed ? color : cream; x.lineWidth = 4.5; x.globalAlpha = 1;
-    x.beginPath(); x.moveTo(W / 2, y); x.quadraticCurveTo(W / 2 + d * 60, y - rise * 0.35, W / 2 + (d * W) / 2, y - rise); x.stroke();
-    x.strokeStyle = '#3b2f4a'; x.lineWidth = 1; x.globalAlpha = dyed ? 0.05 + rnd() * 0.1 : 0.02 + rnd() * 0.07; x.stroke();
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-  return t;
-}
 
 /** The spin that brings a shot's two feathers to the front. */
 const facing = (shot: number) => (7 - shot * 2) * STEP;
@@ -73,7 +52,7 @@ export class ShuttleView {
   private resized: ResizeObserver;
 
   /** Throws if the device can't draw 3D: the caller shows the page without it. */
-  constructor(private canvas: HTMLCanvasElement, private opts: Options) {
+  constructor(private canvas: HTMLCanvasElement, private parts: ShuttleParts, private opts: Options) {
     this.pick = opts.pick; this.open = opts.open;
     this.turn = opts.open ? 1 : 0;
     this.spin = this.goal = facing(opts.pick);
@@ -101,12 +80,8 @@ export class ShuttleView {
   dispose() {
     cancelAnimationFrame(this.raf);
     this.off.abort(); this.resized.disconnect();
-    this.scene.traverse((o) => {
-      if (!(o instanceof THREE.Mesh)) return;
-      (o.geometry as THREE.BufferGeometry).dispose();
-      const m = o.material as THREE.MeshStandardMaterial;
-      m.map?.dispose(); m.dispose();
-    });
+    this.scene.traverse((o) => { if (o instanceof THREE.Mesh) (o.material as THREE.Material).dispose(); });
+    this.parts.dispose();
     this.renderer.dispose();
     // Phones allow only a few 3D canvases, so give this one back at once.
     this.renderer.forceContextLoss();
@@ -123,39 +98,27 @@ export class ShuttleView {
   }
 
   private build() {
-    const vane = vaneGeometry();
-    const quill = new THREE.CylinderGeometry(0.035, 0.075, LENGTH * 0.985, 8).translate(0, (LENGTH * 0.985) / 2, 0);
-    const quillMat = new THREE.MeshStandardMaterial({ color: '#dcc3ac', roughness: 0.5 });
-    const threadMat = new THREE.MeshStandardMaterial({ color: '#ead7c6', roughness: 0.8 });
-    // Two rings of thread tie the quills. Each feather carries its own piece, so they part with the cone.
-    const threads = [0.95, 1.75].map((up) => {
-      const width = (START + up) * STEP * Math.sin(CLOSED) * 1.04;
-      return new THREE.CylinderGeometry(0.055, 0.055, width, 6).rotateZ(Math.PI / 2).translate(0, up, 0.03);
-    });
+    const { shape, vanes } = this.parts, quillMat = this.parts.quill(), threadMat = this.parts.thread();
     this.opts.shots.forEach((s, shot) => {
-      const dye = new THREE.MeshStandardMaterial({ map: vaneTexture(s, 11 + shot * 97), roughness: 0.82, side: THREE.DoubleSide, emissive: '#fff1e8', emissiveIntensity: 0 });
+      // Any dye at all shows, however small the share.
+      const dye = this.parts.vane(s.color, { value: s.fill > 0 ? Math.max(0.06, s.fill) : 0 });
       this.dyes.push(dye);
       for (const j of [0, 1]) {
-        const group = new THREE.Group(), v = new THREE.Mesh(vane, dye), q = new THREE.Mesh(quill, quillMat);
+        const group = new THREE.Group(), v = new THREE.Mesh(vanes[j]!, dye), q = new THREE.Mesh(shape.quill, quillMat), t = new THREE.Mesh(shape.thread, threadMat);
         group.matrixAutoUpdate = false;
         v.position.y = LENGTH * BARE;
         // Turned a little, so each feather tucks behind the next like a real one.
         v.rotation.y = 0.17;
-        v.castShadow = v.receiveShadow = q.castShadow = true;
+        v.castShadow = v.receiveShadow = q.castShadow = q.receiveShadow = t.receiveShadow = true;
         v.userData.shot = shot;
-        group.add(v, q, ...threads.map((t) => new THREE.Mesh(t, threadMat)));
+        group.add(v, q, t);
         this.vanes.push(v);
         this.body.add(group);
         this.feathers.push({ group, shot, angle: (shot * 2 + j - 7.5) * STEP });
       }
     });
-    const outline: THREE.Vector2[] = [];
-    for (let i = 0; i <= 16; i++) { const a = (i / 32) * Math.PI; outline.push(new THREE.Vector2(Math.sin(a) * 1.3, -1.05 - Math.cos(a) * 1.25)); }
-    outline.push(new THREE.Vector2(1.27, 0.12), new THREE.Vector2(1.16, 0.24), new THREE.Vector2(0, 0.24));
-    const cork = new THREE.Mesh(new THREE.LatheGeometry(outline, 48), new THREE.MeshStandardMaterial({ color: '#4a3c5d', roughness: 0.5 }));
-    cork.castShadow = cork.receiveShadow = true;
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(1.315, 1.315, 0.3, 48, 1, true), new THREE.MeshStandardMaterial({ color: '#ffb3a7', roughness: 0.6 }));
-    band.position.y = -0.25;
+    const cork = new THREE.Mesh(shape.cork, this.parts.cork()), band = new THREE.Mesh(shape.band, this.parts.band());
+    cork.castShadow = cork.receiveShadow = band.receiveShadow = true;
     this.cork.add(cork, band);
     this.body.add(this.cork);
   }
@@ -179,6 +142,8 @@ export class ShuttleView {
     this.dyes.forEach((d, i) => { d.color.setScalar(lerp(0.8, 1, this.lift[i]!)); d.emissiveIntensity = lerp(0.2, 0, this.lift[i]!); });
     this.sky.intensity = lerp(2.65, 2.15, t);
     this.cork.position.y = Math.cos(cone) * START;
+    // The cork's sockets stay with their quills.
+    this.cork.rotation.y = (this.spin + STEP / 2) * (1 - t);
     const b = this.body;
     b.rotation.set(lerp(0.62, -Math.PI / 2, t), 0, lerp(-0.16, 0, t));
     b.scale.setScalar(lerp(1.03, 0.66, t));

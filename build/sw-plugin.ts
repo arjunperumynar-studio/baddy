@@ -1,7 +1,7 @@
 /**
  * Vite plugin that writes dist/sw.js after the build: a service worker that
  * pre-caches every file of the build on first visit, so the game runs with no
- * network afterwards. Player models (.glb) are left out: they are optional and
+ * network afterwards. Player models (models/*.glb) are left out: they are optional and
  * large, so they are cached when first used instead.
  *
  * The cache name carries a hash of the file list and contents, so a new build
@@ -31,7 +31,7 @@ export function serviceWorker(): Plugin {
       const outDir = join(config.root, config.build.outDir);
       const files = walk(outDir)
         .map((f) => relative(outDir, f).split(sep).join('/'))
-        .filter((f) => f !== 'sw.js' && !f.endsWith('.map') && !f.endsWith('.glb'))
+        .filter((f) => f !== 'sw.js' && !f.endsWith('.map') && !/^models\/.*\.glb$/.test(f))
         .sort();
       const template = readFileSync(join(config.root, 'build/sw-template.js'), 'utf8');
       const hash = createHash('sha256').update(template);

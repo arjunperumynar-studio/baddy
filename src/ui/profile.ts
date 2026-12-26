@@ -1,5 +1,6 @@
 /** The Profile page (your play style and shots, as a shuttle) and the Shots page (where one lands). */
 import { COURT } from '../sim/physics';
+import { loadShuttle } from '../render/feather';
 import type { ShuttleView } from '../render/shuttle';
 import { MARKS, SHOT_LIST, STYLE_GAMES, summary, type Fate, type Group, type PlayerRecord } from './record';
 
@@ -75,7 +76,7 @@ export function openProfile(r: PlayerRecord, still: () => boolean) {
 
   const top = Math.max(...s.shares, 1);
   $('feathers').setAttribute('aria-label', any ? `A shuttle with feathers filled by how often you play each shot: ${SHOT_LIST.map((q, i) => `${q.name} ${s.shares[i]}%`).join(', ')}` : 'A shuttle with blank feathers');
-  void import('../render/shuttle').then(({ ShuttleView, fanLabel }) => {
+  void Promise.all([import('../render/shuttle'), loadShuttle()]).then(([{ ShuttleView, fanLabel }, parts]) => {
     if (visit !== me) return;
     $('fanLabels').replaceChildren(...SHOT_LIST.map((q, i) => {
       const at = fanLabel(i), tag = el('span', q.name);
@@ -87,7 +88,7 @@ export function openProfile(r: PlayerRecord, still: () => boolean) {
     // A new canvas each time: the last one's 3D context was given back when the page closed.
     const canvas = document.createElement('canvas');
     $('feathers').replaceChildren(canvas);
-    view = new ShuttleView(canvas, {
+    view = new ShuttleView(canvas, parts, {
       shots: SHOT_LIST.map((q, i) => ({ color: COLOR[q.group], fill: s.shares[i]! / top })),
       pick: chosen(r), open, still, onPick: (i) => { pick = i; tell(i); },
     });

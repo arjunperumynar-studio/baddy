@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { BARE, CLOSED, END, LENGTH, START, vaneGeometry } from './feather';
+import { BARE, CLOSED, END, LENGTH, START, loadShuttle, type ShuttleParts } from './feather';
 import type { Region } from './stage';
 
 /** How the shuttle rests for one option, and the colours it brings. */
@@ -39,6 +39,7 @@ export class ShuttleHome {
   at = 0;
   /** Reduced motion: no idle sway, no spring, no entrance. */
   still = false;
+  private built = false;
   private speed = 0;
   private spin = 0;
   private spinSpeed = 0;
@@ -71,9 +72,16 @@ export class ShuttleHome {
     this.body.add(this.roll);
     this.roll.position.y = -MID;
     this.scene.add(this.body);
-    this.build();
+  }
+
+  /** Fetches the shuttle, if it isn't here yet. Until then there is only the wall, and the entrance waits. */
+  async load() {
+    const parts = await loadShuttle();
+    if (this.built) return parts.dispose();
+    this.build(parts);
     // Its own colours, not graded by the match's film look.
     this.scene.traverse((o) => { if (o instanceof THREE.Mesh) (o.material as THREE.Material).toneMapped = false; });
+    this.built = true;
   }
 
   /** A small jump as an option is picked; `off` sends the shuttle out of the top of the screen. */
@@ -129,7 +137,7 @@ export class ShuttleHome {
       this.spin += this.spinSpeed * dt;
     }
     this.hop *= Math.exp(-dt * 7);
-    this.rise *= Math.exp(-dt * 4);
+    if (this.built) this.rise *= Math.exp(-dt * 4);
     this.gone = this.leaving ? this.gone + dt * 2.6 : this.gone * Math.exp(-dt * 6);
   }
 
@@ -150,34 +158,29 @@ export class ShuttleHome {
     this.scene.add(front, sun, wall);
   }
 
-  private build() {
+  private build(parts: ShuttleParts) {
     const solid = (geo: THREE.BufferGeometry, mat: THREE.Material) => {
       const m = new THREE.Mesh(geo, mat);
       m.castShadow = m.receiveShadow = true;
       this.roll.add(m);
     };
-    const matte = (color: string, roughness: number) => new THREE.MeshStandardMaterial({ color, roughness });
-    const barbs = barbTexture(), vane = vaneGeometry(), plain: THREE.BufferGeometry[] = [], quills: THREE.BufferGeometry[] = [], threads: THREE.BufferGeometry[] = [];
-    const quill = new THREE.CylinderGeometry(0.035, 0.075, LENGTH * 0.985, 8).translate(0, (LENGTH * 0.985) / 2, 0);
+    const { shape } = parts, plain: THREE.BufferGeometry[] = [], quills: THREE.BufferGeometry[] = [], threads: THREE.BufferGeometry[] = [];
     const sl = Math.sin(CLOSED), cl = Math.cos(CLOSED), every = spacing(this.poses.length);
     // Each vane is turned a little about its quill, so its edge tucks behind the next one.
     const seat = new THREE.Matrix4().makeTranslation(0, LENGTH * BARE, 0).multiply(new THREE.Matrix4().makeRotationY(0.17));
     for (let k = 0; k < FEATHERS; k++) {
       const s = Math.sin((k / FEATHERS) * TAU), c = Math.cos((k / FEATHERS) * TAU);
       const place = new THREE.Matrix4().makeBasis(new THREE.Vector3(c, 0, -s), new THREE.Vector3(s * sl, cl, c * sl), new THREE.Vector3(s * cl, -sl, c * cl)).setPosition(s * sl * START, cl * START, c * sl * START);
-      const blade = vane.clone().applyMatrix4(seat).applyMatrix4(place), pose = k % every === 0 ? this.poses[k / every] : undefined;
-      if (pose) solid(blade, featherMaterial(barbs, pose.rest.feather, pose.level)); else plain.push(blade);
-      quills.push(quill.clone().applyMatrix4(place));
-      for (const up of [0.95, 1.75]) threads.push(new THREE.CylinderGeometry(0.055, 0.055, ((START + up) * TAU * sl * 1.04) / FEATHERS, 6).rotateZ(Math.PI / 2).translate(0, up, 0.03).applyMatrix4(place));
+      const blade = parts.vanes[k % 2]!.clone().applyMatrix4(seat).applyMatrix4(place), pose = k % every === 0 ? this.poses[k / every] : undefined;
+      if (pose) solid(blade, parts.vane(pose.rest.feather, pose.level)); else plain.push(blade);
+      quills.push(shape.quill.clone().applyMatrix4(place));
+      threads.push(shape.thread.clone().applyMatrix4(place));
     }
-    solid(mergeGeometries(plain), featherMaterial(barbs));
-    solid(mergeGeometries(quills), matte('#dcc3ac', 0.5));
-    solid(mergeGeometries(threads), matte('#ead7c6', 0.8));
-    const y = cl * START, side: THREE.Vector2[] = [];
-    for (let i = 0; i <= 16; i++) { const a = ((i / 16) * Math.PI) / 2; side.push(new THREE.Vector2(Math.sin(a) * 1.3, -1.05 - Math.cos(a) * 1.25)); }
-    side.push(new THREE.Vector2(1.27, 0.12), new THREE.Vector2(1.16, 0.24), new THREE.Vector2(0, 0.24));
-    solid(new THREE.LatheGeometry(side, 48).translate(0, y, 0), matte('#4a3c5d', 0.42));
-    solid(new THREE.CylinderGeometry(1.315, 1.315, 0.3, 48, 1, true).translate(0, y - 0.25, 0), matte('#ffb3a7', 0.6));
+    solid(mergeGeometries(plain), parts.vane());
+    solid(mergeGeometries(quills), parts.quill());
+    solid(mergeGeometries(threads), parts.thread());
+    solid(shape.cork.translate(0, cl * START, 0), parts.cork());
+    solid(shape.band.translate(0, cl * START, 0), parts.band());
   }
 }
 
@@ -190,35 +193,4 @@ function outline() {
     for (const up of [-1, 0, 1]) pts.push(new THREE.Vector3(s * 1.3 * Math.cos(up), Math.cos(CLOSED) * START - 1.05 + up * 1.25 - MID, c * 1.3 * Math.cos(up)));
   }
   return pts;
-}
-
-/** Fine barbs, running up and out from the quill. */
-function barbTexture() {
-  const c = document.createElement('canvas');
-  c.width = 256; c.height = 768;
-  const x = c.getContext('2d')!;
-  x.fillStyle = '#fffaf3'; x.fillRect(0, 0, 256, 768);
-  x.strokeStyle = '#3b2f4a';
-  for (const side of [-1, 1]) for (let y = -10; y < 840; y += 3) {
-    x.globalAlpha = 0.03 + Math.random() * 0.09;
-    x.beginPath(); x.moveTo(128, y); x.quadraticCurveTo(128 + side * 60, y - 21, 128 + side * 128, y - 60); x.stroke();
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
-}
-
-/** A cream feather. With a dye, the colour climbs barb by barb from its foot up to `level`. */
-function featherMaterial(map: THREE.Texture, dye?: string, level = { value: 0 }) {
-  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.82, side: THREE.DoubleSide, emissive: '#fff1e8', emissiveIntensity: dye ? 0.05 : 0.12 });
-  if (!dye) return m;
-  m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { dye: { value: new THREE.Color(dye) }, level });
-    shader.fragmentShader = 'uniform vec3 dye;uniform float level;\n' + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-      float along = vMapUv.y - pow(abs(vMapUv.x - .5) * 2., 1.4) * .078;
-      float jag = fract(sin(floor(along * 190.) * 12.99) * 43758.5) * .03;
-      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * dye, step(along + jag, level * 1.06 - .02));`);
-  };
-  return m;
 }
