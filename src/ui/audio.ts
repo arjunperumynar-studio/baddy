@@ -1,12 +1,11 @@
 /**
- * Small synthesised sounds, no files. The Classic set lives here: every racket hit is a short, sharp pock whose
- * brightness says how well the shuttle was struck, plus shoes, the shuttle landing and applause. The Courtside set
- * is in courtside.ts, and Classic stands in for any part of it that isn't ready. Also the phone's buzz.
+ * Every sound goes through `sfx`. The Classic set lives here, synthesised, with no files: every racket hit is a short, sharp pock whose
+ * brightness says how well the shuttle was struck, plus shoes, the shuttle landing and applause. The Courtside set,
+ * real recordings, is in courtside.ts, and Classic stands in for any part of it that isn't ready. Also the phone's buzz.
  */
 import { VENUE, readSounds } from '../render/style';
 import { SHOTS, type ShotKey } from '../sim/shots';
-import { Courtside, ECHO, type Mood } from './courtside';
-import type { Samples as Made } from './soundMaker';
+import { Courtside, ECHO, clipsFor, type Mood } from './courtside';
 
 let ctx: AudioContext | null = null;
 /** Ready-made applause: polite, warm and loud. */
@@ -17,7 +16,7 @@ export function unlockAudio() {
     wakeAudio();
     // The costly sounds are made now, on the tap that starts a match, not in the middle of a rally.
     output();
-    prepareCourtside();
+    void prepareCourtside();
     if (sounds === 'classic') cheers ??= [0.1, 0.45, 1].map((size) => applauseSound(ctx!.sampleRate, size));
   } catch { ctx = null; }
 }
@@ -163,16 +162,27 @@ export function hushAudio(hidden: boolean) {
   void (hidden ? ctx.suspend() : ctx.resume()).catch(() => {});
 }
 
-const QUIET: Mood = { playing: false, mode: 'point', shots: 0, matchPoint: false, rushReady: false, netted: false, x: 0 };
-let courtside: Courtside | null = null;
-/** Has the Courtside sounds made in a worker. Each can be used as soon as it arrives. */
-function prepareCourtside() {
-  if (courtside || !sound || sounds === 'classic' || typeof Worker === 'undefined') return;
-  const made = courtside = new Courtside(ctx!, output(), stands!);
-  const worker = new Worker(new URL('./soundWorker.ts', import.meta.url), { type: 'module' });
-  worker.onmessage = (e: MessageEvent<[string, Made]>) => made.add(...e.data);
-  worker.onerror = (e) => console.warn('Courtside sounds could not be made; using the Classic ones', e.message);
-  worker.postMessage(VENUE);
+const QUIET: Mood = { playing: false, mode: 'point', shots: 0, matchPoint: false, netted: false, x: 0 };
+let courtside: Courtside | null = null, loading = false;
+/** Fetches the Courtside recordings. Each can be used as soon as it arrives; any that fail are tried again next match. */
+async function prepareCourtside() {
+  if (loading || !sound || sounds === 'classic') return;
+  loading = true;
+  const c = ctx!, set = courtside ??= new Courtside(c, output(), stands!, VENUE);
+  const queue = clipsFor(VENUE).filter((k) => !set.has(k));
+  let missed = 0;
+  // A few at a time, so the strokes come first.
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    for (let key = queue.shift(); key; key = queue.shift()) {
+      try {
+        const r = await fetch(`${import.meta.env.BASE_URL}sounds/${key}.mp3`);
+        if (!r.ok) throw new Error(String(r.status));
+        set.add(key, await c.decodeAudioData(await r.arrayBuffer()));
+      } catch { missed++; }
+    }
+  }));
+  if (missed) console.warn(`${missed} sounds could not be loaded; the Classic hits stand in`);
+  loading = false;
 }
 /** The Courtside set, when it is chosen and sound is on. */
 const court = () => (sound && sounds === 'court' ? courtside : null);
@@ -230,10 +240,8 @@ export const sfx = {
   squeak(force: number, x = 0) { if (!court()?.squeak(force, x)) play((r) => squeakSound(r), 0.05 + 0.07 * force); },
   /** Someone's foot coming down. */
   step(x: number, near: boolean) { court()?.step(x, near); },
-  /** A Rush smash. */
-  boom() { court()?.boom(); },
   /** A rally that has gone on long enough to clap for. */
-  longRally() { if (!court()?.murmurOn()) this.applause(20); },
+  longRally() { if (!court()?.longRally()) this.applause(20); },
   point(rally: number) { if (!court()?.point(rally)) this.applause(rally); },
   over(won: boolean) { court()?.over(won); },
   /** Tells the stands and the venue what is going on. Call it every frame. */

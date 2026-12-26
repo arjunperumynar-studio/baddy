@@ -425,7 +425,7 @@ function handleEvents() {
         if (mine) {
           // Only a perfectly timed smash (or a Rush one) shakes the screen, and only a little.
           if (shot.overhead && smash && (e.perfect || e.rush) && !calm.matches) scene.kick(e.rush ? 0.35 : 0.24);
-          if (e.rush) { sfx.boom(); callout('RUSH!', 'perfect'); }
+          if (e.rush) callout('RUSH!', 'perfect');
           else if (e.shot === 'dive') callout('Dive!', 'good');
           else if (e.mishit) callout('Mishit!', 'bad');
           else if (e.perfect) callout('Perfect', 'perfect');
@@ -483,7 +483,7 @@ function footsteps(dt: number) {
 /** What the stands and the venue should sound like now. */
 function atmosphere() {
   const g = game;
-  sfx.mood({ playing: state === 'play' || state === 'result', mode: g.mode, shots: g.rally, matchPoint: g.matchPoint, rushReady: g.rushMeter >= 100, netted: g.sh.netHit, x: g.sh.p.x });
+  sfx.mood({ playing: state === 'play' || state === 'result', mode: g.mode, shots: g.rally, matchPoint: g.matchPoint, netted: g.sh.netHit, x: g.sh.p.x });
 }
 
 // ------------------------------------------------------------------ power and timing readout

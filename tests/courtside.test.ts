@@ -1,42 +1,28 @@
+import { readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { VENUES } from '../src/render/style';
 import { Game } from '../src/sim/game';
 import { SHOTS, type ShotKey } from '../src/sim/shots';
-import { applauseFor, chatter, strokeFor, touchFor } from '../src/ui/courtside';
-import { RATE, STROKE_SOUNDS, recipes, strokeKey, strokeSound, type Samples } from '../src/ui/soundMaker';
+import { CLIPS, LOOPS } from '../src/ui/clips';
+import { applauseFor, chatter, clipsFor, strokeFor, touchFor } from '../src/ui/courtside';
 import { rng } from './rng';
 
-/** How often the wave changes direction: higher means brighter. */
-const brightness = (d: Samples) => { let n = 0; for (let i = 1; i < d.length; i++) if (Math.sign(d[i]!) !== Math.sign(d[i - 1]!)) n++; return n; };
-const energy = (d: Samples, a: number, b: number) => d.slice(a * RATE, b * RATE).reduce((e, v) => e + v * v, 0);
-
 describe('courtside sounds', () => {
-  it('makes every sound for every venue without a fault', () => {
+  it('has a recording for every clip, and the clips each venue needs', () => {
+    const files = readdirSync('public/sounds').filter((f) => f.endsWith('.mp3')).map((f) => f.slice(0, -4)).sort();
+    expect([...CLIPS].sort()).toEqual(files);
     for (const venue of VENUES) {
-      // The rest are the same everywhere, so only the hall makes them all.
-      for (const [key, make] of recipes(venue).filter(([k]) => venue === 'hall' || k === 'place')) {
-        const d = make(rng(3));
-        let top = 0;
-        for (const v of d) { if (!Number.isFinite(v)) throw new Error(`${venue} ${key} is not a number`); top = Math.max(top, Math.abs(v)); }
-        expect(top, key).toBeGreaterThan(0.01);
-        expect(top, key).toBeLessThanOrEqual(1.0001);
-      }
+      const need = clipsFor(venue);
+      expect(need.filter((k) => k.startsWith('place-'))).toEqual([`place-${venue}`]);
+      expect(LOOPS[`place-${venue}`]).toBeGreaterThan(5);
+      // Three takes of every stroke, loaded before the crowd.
+      for (const shot of Object.keys(SHOTS) as ShotKey[]) for (let i = 0; i < 3; i++) expect(need).toContain(`${strokeFor(shot)}-${i}`);
+      expect(need.indexOf('smash-0')).toBeLessThan(need.indexOf('murmur'));
     }
   });
 
-  it('has a stroke sound for every shot, each a knock that starts at once and is soon gone', () => {
-    const keys = new Set(recipes('hall').map(([k]) => k));
-    for (const shot of Object.keys(SHOTS) as ShotKey[]) expect(keys.has(strokeKey(strokeFor(shot), 'loose', 0))).toBe(true);
-    for (const kind of STROKE_SOUNDS) {
-      const d = strokeSound(kind, 'clean', rng(5));
-      expect(d.findIndex((v) => Math.abs(v) > 0.4) / RATE, kind).toBeLessThan(0.006);
-      expect(energy(d, 0.09, 1) / energy(d, 0, 1), kind).toBeLessThan(0.03);
-    }
-  });
-
-  it('sounds crisper the better the timing', () => {
+  it('hears the timing of a shot', () => {
     expect([touchFor({ q: 0.9, perfect: false, mishit: false }), touchFor({ q: 0.2, perfect: false, mishit: false }), touchFor({ q: 0, perfect: true, mishit: false })]).toEqual(['loose', 'clean', 'perfect']);
-    for (const kind of STROKE_SOUNDS) expect(brightness(strokeSound(kind, 'perfect', rng(1))), kind).toBeGreaterThan(brightness(strokeSound(kind, 'loose', rng(1))));
   });
 
   it('hushes the stands as a rally grows, and cheers longer ones more', () => {
