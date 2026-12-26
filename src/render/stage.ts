@@ -1,5 +1,5 @@
 /**
- * The Player page's own little scene: the chosen character stands in front of a plain backdrop, and
+ * The Character page's own little scene: the chosen character stands in front of a plain backdrop, and
  * changing character walks one off while the next walks on. Drawn on the match's canvas, in place of
  * the match, while the page is open.
  */

@@ -51,8 +51,8 @@
       <button class="round sound" role="switch" data-key="sound" aria-label="Sound effects"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.4L12 18.5V5.5L7.4 9.5z" /><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.5a7.8 7.8 0 0 1 0 11" /><path class="off" d="M16 9.7l4.6 4.6M20.6 9.7L16 14.3" /></svg></button>
       <nav class="home" aria-label="Home">
         <div class="home-cards">
-          <button class="card" data-go="player"><img id="homePlayer" alt="" /><span><small>Player</small><b id="homePlayerName"></b></span></button>
-          <button class="card" data-go="match"><img id="homeVenue" alt="" /><span><small>Match</small><b id="homeMatch"></b></span></button>
+          <button class="card" data-go="player"><img id="homePlayer" alt="" /><span><small>Character</small><b id="homePlayerName"></b></span></button>
+          <button class="card" data-go="match"><img id="homeVenue" alt="" /><span><small>Format</small><b id="homeMatch"></b></span></button>
         </div>
         <div class="home-main">
           <button class="round" data-go="how" aria-label="How to play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9.2a3 3 0 1 1 4.3 2.7c-.8.4-1.3 1-1.3 1.9v.4M12 17.6h0" /></svg></button>
@@ -63,7 +63,7 @@
     </section>
     <section id="player" class="page" hidden>
       <div class="page-in">
-        <header class="topbar"><button class="icon-btn" data-go="menu" aria-label="Back to home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button><h2>Player</h2><span></span></header>
+        <header class="topbar"><button class="icon-btn" data-go="menu" aria-label="Back to home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button><h2>Character</h2><span></span></header>
         <div class="stand" id="stand">
           <button class="icon-btn" id="prevPlayer" aria-label="Previous player"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
           <p class="note" id="playerNote" role="status"></p>
@@ -109,7 +109,7 @@
     </section>
     <section id="match" class="page" hidden>
       <div class="page-in">
-        <header class="topbar"><button class="icon-btn" data-go="menu" aria-label="Back to home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button><h2>Match</h2><span></span></header>
+        <header class="topbar"><button class="icon-btn" data-go="menu" aria-label="Back to home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button><h2>Format</h2><span></span></header>
         <div class="group">
           <div class="row"><label>Mode</label><div class="seg" data-key="format"><button data-v="singles">Singles</button><button data-v="doubles">Doubles</button></div></div>
           <div class="row"><label>Opponent</label><div class="seg" data-key="difficulty"><button data-v="casual">Casual</button><button data-v="standard">Standard</button><button data-v="pro">Pro</button></div></div>

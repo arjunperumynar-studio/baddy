@@ -1,6 +1,6 @@
 /**
- * What the Player and Match pages offer. A character is one entry here, so prices or unlocks can be
- * added to it later and shown on the Player page.
+ * What the Character and Format pages offer. A character is one entry here, so prices or unlocks can be
+ * added to it later and shown on the Character page.
  */
 import { castFor, type PlayerLook, type Venue } from '../render/style';
 import { BASE_STATS, defaultProfile, type PlayerStats, type Profile } from '../sim/profile';
@@ -12,7 +12,7 @@ export interface Character {
   about: string;
   /** What the match plays them with. Each adds up to 3, so nobody is simply better. */
   stats: PlayerStats;
-  /** The Player page's backdrop. */
+  /** The Character page's backdrop. */
   tint: string;
 }
 

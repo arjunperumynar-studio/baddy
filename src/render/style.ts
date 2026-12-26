@@ -78,7 +78,7 @@ export function readCast(): Cast {
   } catch { /* no window or storage, as in tests */ }
   return '3d';
 }
-/** The 3D player from ?player=…, else the one picked on the Player page. */
+/** The 3D player from ?player=…, else the one picked on the Character page. */
 export function readAthlete(): AthleteId {
   try {
     for (const v of [new URLSearchParams(location.search).get('player'), localStorage.getItem(PLAYER_KEY)]) {
