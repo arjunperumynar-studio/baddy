@@ -5,12 +5,14 @@
  */
 import * as THREE from 'three';
 import { Figure } from './figure';
-import { DISPLAY, MAT_L, brandTexture, canvas, hex, tex } from './textures';
+import { DISPLAY, FAR_END, brandTexture, canvas, hex, tex } from './textures';
 
 const INK = 0x3b2f4a, CREAM = 0xfffaf5, PEACH = 0xffb3a7, LAVENDER = 0xb8a4f0;
 const CARD = { w: 0.84, h: 0.96, y: 0.86 };
-/** Stands this far in front of the far boards, off the end of the mat's lines. */
-const Z = -MAT_L / 2 - 0.12;
+/** The cards are the only score during a match, so they are sized to be read from the near end. */
+const BIG = 1.38;
+/** Just in front of the far boards. */
+const Z = FAR_END - 0.12;
 const FLIP = 0.45;
 
 /** Half a card: a plane whose texture is the top or bottom of the number's canvas. */
@@ -96,7 +98,8 @@ export class ScoreTable {
   constructor() {
     const g = this.group;
     g.position.z = Z;
-    this.you.group.position.set(-1.62, CARD.y, 0); this.them.group.position.set(1.62, CARD.y, 0);
+    this.you.group.position.set(-1.76, CARD.y * BIG, 0); this.them.group.position.set(1.76, CARD.y * BIG, 0);
+    this.you.group.scale.setScalar(BIG); this.them.group.scale.setScalar(BIG);
     // Turned in a little, towards the player reading them.
     this.you.group.rotation.set(-0.12, 0.1, 0); this.them.group.rotation.set(-0.12, -0.1, 0);
     const cloth = new THREE.MeshLambertMaterial({ color: CREAM });

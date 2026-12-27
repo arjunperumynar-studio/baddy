@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { COURT } from '../sim/physics';
 import { Figure, type Look, type Pose } from './figure';
-import { MAT_L, MAT_W, brandTexture, courtMaterial, floorTexture, netTexture, wallTexture, windowTexture } from './textures';
+import { FAR_END, MAT_L, MAT_W, brandTexture, courtMaterial, floorTexture, netTexture, wallTexture, windowTexture } from './textures';
 import { VENUE, polished } from './style';
 import { Fans, type Seat } from './fans';
 import type { People } from './people';
@@ -15,7 +15,7 @@ import { glasshouse, lantern, rooftop, seaside, type StandOpts, type VenueBuild 
 
 const HALL = { x: 30, zBack: -30, zFront: 24, h: 14 };
 const SIDE_X = [-19, -9.6, 9.6, 19];
-const HALL_STANDS: StandOpts = { rows: 9, w: 15, z0: -MAT_L / 2 - 2.2, depth: 0.85, rise: 0.48, colors: [0xf4d6cb, 0xe8beb1], rail: 0xd9b6ab };
+const HALL_STANDS: StandOpts = { rows: 9, w: 15, z0: FAR_END - 2.2, depth: 0.85, rise: 0.48, colors: [0xf4d6cb, 0xe8beb1], rail: 0xd9b6ab };
 
 const LOOKS: Look[] = [
   { shirt: 0xfffaf5, shorts: 0x3b2f4a, skin: 0xe8b48f, hair: 0x2a1d14, shoes: 0xffffff, trim: 0xffb3a7 },
@@ -206,7 +206,7 @@ export class Arena {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.12), [0, 0, 0, 0, 1, 1].map((k) => (k ? new THREE.MeshBasicMaterial({ map: tex }) : new THREE.MeshLambertMaterial({ color: 0xead2c8 }))));
       m.position.set(x, h / 2, z); m.rotation.y = ry; g.add(m);
     };
-    mk(ad, 12, 0.9, 0, -MAT_L / 2 - 0.6, 0);
+    mk(ad, 12, 0.9, 0, FAR_END - 0.6, 0);
     mk(ad2, 12, 0.9, 0, MAT_L / 2 + 0.6, Math.PI);
     for (const sx of [-1, 1]) mk(sx < 0 ? ad2 : ad, MAT_L - 1, 0.6, sx * (MAT_W / 2 + 0.5), 0, sx * Math.PI / 2 * -1);
     if (!hall) return;

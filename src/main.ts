@@ -423,22 +423,8 @@ function callout(text: string, tone: 'perfect' | 'good' | 'bad' | '' = '') {
   calloutTimer = window.setTimeout(() => (el.className = ''), 950);
 }
 
-/** A point won makes its number swell, so the eye goes to the new score. */
-function writeScore(id: 'sp' | 'sa', points: number) {
-  const el = $(id), was = Number(el.textContent);
-  if (was === points) return;
-  el.textContent = String(points);
-  if (points > was && !calm.matches) {
-    el.animate([{ transform: 'none' }, { transform: 'scale(1.36)', offset: 0.22 }, { transform: 'scale(1.3)', offset: 0.55 }, { transform: 'none' }], { duration: 1100, easing: 'ease-out' });
-  }
-}
-
 function hud() {
   const g = game;
-  writeScore('sp', g.score.p);
-  writeScore('sa', g.score.a);
-  $('srvp').classList.toggle('on', g.server === 'p');
-  $('srva').classList.toggle('on', g.server === 'a');
   ($('rush').querySelector('b') as HTMLElement).style.width = `${g.rushMeter}%`;
   $('rush').classList.toggle('full', g.rushMeter >= 100);
   const r = $('rally');
@@ -609,9 +595,9 @@ function drawStamina(w: number, h: number) {
     ctx.strokeStyle = color; ctx.lineWidth = width;
     ctx.beginPath(); ctx.arc(feet.x, cy, r, a, b); ctx.stroke();
   };
-  arc(from, to, '#fff5eee6', 9);
-  arc(from, to, '#3b2f4a59', 5);
-  if (full > 0.01) arc(from, from + (to - from) * full, g.stamina < TIRED ? '#f0a92e' : '#e8735f', 5);
+  arc(from, to, '#fff5eee6', 5);
+  arc(from, to, '#3b2f4a59', 3);
+  if (full > 0.01) arc(from, from + (to - from) * full, g.stamina < TIRED ? '#f0a92e' : '#e8735f', 3);
   ctx.restore();
 }
 

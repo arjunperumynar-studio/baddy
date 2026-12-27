@@ -91,8 +91,9 @@ gold `#ffcf6e` for Perfect, ink `#3b2f4a`), the pleated-skirt shuttle mark in `s
 Display (upright) for the wordmark, titles, callouts and score (bundled in `public/fonts`, SIL Open Font License;
 UI text stays in the system sans).
 
-The match score is one line of large numerals over a plum fade (`#score` in `index.html`). A shuttle marks the
-server, the number swells when a point is won, and the line under it says "Game point" or counts a long rally.
+The match score is only on the flip cards at the far end of the court (`src/render/scoreTable.ts`); the header holds
+pause, the Rush bar, and a line that says "Game point" or counts a long rally. `FAR_END` in `src/render/textures.ts`
+sets how far the table, boards and stands sit behind the court.
 
 ## Homepage and help
 
