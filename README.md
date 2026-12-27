@@ -92,7 +92,8 @@ Display (upright) for the wordmark, titles, callouts and score (bundled in `publ
 UI text stays in the system sans).
 
 The match score is only on the flip cards at the far end of the court (`src/render/scoreTable.ts`); the header holds
-pause, the Rush bar, and a line that says "Game point" or counts a long rally. `FAR_END` in `src/render/textures.ts`
+pause, the Rush bar, and a line that says "Game point" or counts a long rally. Whoever is serving stands in a gold
+circle on the floor (`serveMark` in `src/render/scene.ts`), which fades once the serve is struck. `FAR_END` in `src/render/textures.ts`
 sets how far the table, boards and stands sit behind the court.
 
 ## Homepage and help
