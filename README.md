@@ -118,8 +118,9 @@ points and venue. Settings is one page: Controls and Display. A
 character's summary, backdrop and stats live in `src/ui/roster.ts`. Stats are real multipliers for the match (`lineup()` gives every
 player in it their character's), each set adds up to 3, and the cartoon is even at 1. Any element
 with `data-go="page"` opens that page, so a new one (a shop, say) needs a section, a card and its id in `panels()`.
-Changing the venue or art style reloads and comes back to the same page. In the polished look the players' parts have rounded rims and thin, soft plum outlines. Tips show in a floating card at the bottom during play, and the `?` button opens How to
-play as a bottom sheet. Zoom is a percentage in Settings (tap the number to reset to 100%); there is no pinch or wheel zoom.
+Changing the venue or art style reloads and comes back to the same page. In the polished look the players' parts have rounded rims and thin, soft plum outlines. Tips show in a floating card at the bottom during play, and How to
+play opens as a bottom sheet from the pause menu. Stamina is an arc beside your player (`drawStamina` in `src/main.ts`), gold when
+low; it is never drawn for the CPU, who tires, slows and recovers by the same rules. Zoom is a percentage in Settings (tap the number to reset to 100%); there is no pinch or wheel zoom.
 Return to centre (off by default) walks the player back to base after their shot; off, they only move when told
 to (`autoCentre` in `src/sim/game.ts`). The double-tap dash works either way.
 Your hits sound crisper the better they are timed: a mishit is a dull knock around 420 Hz, a Perfect a bright crack

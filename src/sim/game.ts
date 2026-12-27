@@ -227,6 +227,9 @@ const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 /** Shots that send the shuttle high and deep, handing the attack to the other side. */
 const lofted = (k: ShotKey) => k === 'clear' || k === 'lift' || k === 'serveLong';
 
+/** Below this much stamina (of 100) a player is slower, and a human's timing window is tighter. */
+export const TIRED = 30;
+
 export class Game {
   t = 0;
   mode: 'serve' | 'rally' | 'point' | 'over' = 'serve';
@@ -344,7 +347,7 @@ export class Game {
       this.emit({ type: 'swing', slot, read: { shot: this.shotForPlayer(sw, slot), power: sw.power, dt: 0, timing: 'miss' } });
       return this.whiff(slot, 'Too far');
     }
-    const low = me.stamina < 30 ? 0.8 : 1;
+    const low = me.stamina < TIRED ? 0.8 : 1;
     const w = this.level.window * low, pf = this.level.perfect * low;
     const dt = this.t - Math.min(ageMs, 250) / 1000 * this.timeScale - id.t;
     // Early swings get a longer window than late ones: reaching out in front is easier than catching up.
@@ -531,7 +534,6 @@ export class Game {
     for (const pl of this.players) if (!this.isHuman(pl)) this.brain(pl);
     this.moveBodies();
     for (const pl of this.players) {
-      if (!this.isHuman(pl)) continue;
       pl.stamina = clamp(pl.stamina + DT * (Math.hypot(pl.body.vx, pl.body.vz) < 1.5 ? 9 : 3) * pl.stats.stamina, 0, 100);
     }
   }
@@ -807,12 +809,15 @@ export class Game {
     b.prepKind = swingKindFor(b.prepContact, null);
   }
 
+  /** How fast a player's legs carry them: their speed, and a fifth less when tired. The same for the CPU. */
+  private legs(pl: Player) { return pl.stats.speed * (pl.stamina < TIRED ? 0.8 : 1); }
+
   private moveBodies() {
     for (const pl of this.players) {
       const P = pl.body, s = sideSign(pl.team);
       if (this.isHuman(pl)) {
         let tx = 0, tz = 0;
-        const sp = RUN_SPEED * pl.stats.speed * (pl.stamina < 30 ? 0.8 : 1);
+        const sp = RUN_SPEED * this.legs(pl);
         const dv = pl.diving;
         if (this.t < P.downUntil) { tx = 0; tz = 0; }
         else if (dv) {
@@ -903,7 +908,7 @@ export class Game {
   /** The AI for one player: read the flight, run to the best contact point, then hit or leave it. */
   private brain(pl: Player) {
     const sh = this.sh, s = sideSign(pl.team), body = pl.body, L = this.level;
-    const sp = L.aiSpeed * pl.stats.speed;
+    const sp = L.aiSpeed * this.legs(pl);
     let tx: number, tz: number, vmax: number;
     if (this.mode === 'rally' && sh.live && sh.lastHitter !== pl.team) {
       if (this.t < pl.reactAt) { tx = body.x; tz = body.z; vmax = 0; }
@@ -947,7 +952,7 @@ export class Game {
       const q = pts[i]!;
       if (q.z * s < 0.25 || q.y < 0.15 || q.y > MAX_CONTACT_H - 0.05) continue;
       const ti = (i + 1) * DT;
-      const need = runTime(Math.max(0, hdist(q, body) - REACH * 0.6), this.level.aiSpeed * pl.stats.speed, pl.stats.speed) + 0.05;
+      const need = runTime(Math.max(0, hdist(q, body) - REACH * 0.6), this.level.aiSpeed * this.legs(pl), pl.stats.speed) + 0.05;
       const plan = { t: this.t + ti, pos: q, leave: false, done: false };
       if (need <= ti) {
         const score = Math.min(q.y, 2.6) - ti * 0.4;
