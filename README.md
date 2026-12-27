@@ -90,6 +90,9 @@ gold `#ffcf6e` for Perfect, ink `#3b2f4a`), the pleated-skirt shuttle mark in `s
 Display (upright) for the wordmark, titles, callouts and score (bundled in `public/fonts`, SIL Open Font License;
 UI text stays in the system sans).
 
+The match score is one line of large numerals over a plum fade (`#score` in `index.html`). A shuttle marks the
+server, the number swells when a point is won, and the line under it says "Game point" or counts a long rally.
+
 ## Homepage and help
 
 The app opens as one movement on Sorbet ink (`src/ui/splash.ts`). It starts as the exact picture of Android's launch screen (the finished

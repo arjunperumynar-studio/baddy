@@ -92,3 +92,20 @@ describe('reading swipes', () => {
     expect(shotFor({ dir: 'up', long: false, aim: 0, power: 0.3 }, { ...c, h: 2.5 })).toBe('drop');
   });
 });
+
+describe('game point', () => {
+  const at = (points: 11 | 21, p: number, a: number) => {
+    const g = new Game({ points, difficulty: 'casual', lefty: false }, rng(1));
+    g.score = { p, a };
+    return g.gamePoint;
+  };
+  it('is when one more point wins, by two or at the cap', () => {
+    expect(at(11, 9, 9)).toBe(false);
+    expect(at(11, 10, 9)).toBe(true);
+    expect(at(11, 3, 10)).toBe(true);
+    expect(at(11, 10, 10)).toBe(false);
+    expect(at(11, 14, 14)).toBe(true);
+    expect(at(21, 20, 20)).toBe(false);
+  });
+  it('is not once the game is won', () => { expect(at(11, 11, 4)).toBe(false); });
+});
