@@ -11,7 +11,8 @@ describe('opening', () => {
   it('never jumps from one frame to the next', () => {
     for (let t = 0; t < FLIGHT; t += 1 / 60) {
       const a = flight(t), b = flight(t + 1 / 60);
-      for (const k of Object.keys(a) as (keyof typeof a)[]) expect(Math.abs(a[k] - b[k]), `${k} at ${t}`).toBeLessThan(0.13);
+      // The two quick cross-fades (ground and mark) take about ten frames; what moves or changes colour is slower.
+      for (const k of Object.keys(a) as (keyof typeof a)[]) expect(Math.abs(a[k] - b[k]), `${k} at ${t}`).toBeLessThan(k === 'ground' || k === 'mark' ? 0.16 : 0.13);
     }
   });
   it('has the launch screen, the page and the mark agree on the colour and the drawing', () => {
