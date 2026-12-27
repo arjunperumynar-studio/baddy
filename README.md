@@ -28,6 +28,7 @@ Same setup as Crates and Tilecraft (Vite, `base: './'`, the build-time service w
 | `src/render/venues.ts`, `src/render/venueTextures.ts` | The four other venues (Glasshouse, Lantern night, Rooftop, Seaside pavilion) and their canvas textures: skies, tiles, decks, pavers, sand, sea, glass, leaves, awnings, facades |
 | `src/render/fans.ts` | The polished crowd: instanced chibi fans with knit tops, faces, six hair styles, props (fan flags, foam fingers, balloons, signs) and cheering arms |
 | `src/render/arena.ts` | The venue: a warehouse tournament hall with a show court, practice courts with players drilling, stands with an instanced crowd that cheers long rallies, ad boards, umpire's chair, trusses and lights |
+| `src/render/scoreTable.ts` | The scorer's table at the far end: a seated referee between two flip-card stands that show the score, each flipping by itself when a point is won |
 | `src/render/figure.ts` | Chibi players: the racket is aimed at the real contact point and turned through an overhead, forehand, backhand, underarm or diving stroke |
 | `src/render/stage.ts` | The Character page's scene: the chosen character, and the walk off and on when it changes |
 | `src/render/feather.ts`, `src/render/shuttle.glb` | The parts both 3D shuttles are built from (feather, quill, thread, cork, band), with their materials and the dye that climbs a feather. Rebuild the model with `scripts/shuttle.py` in Blender |

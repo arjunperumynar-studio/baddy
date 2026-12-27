@@ -10,6 +10,7 @@ import { MAT_L, MAT_W, brandTexture, courtMaterial, floorTexture, netTexture, wa
 import { VENUE, polished } from './style';
 import { Fans, type Seat } from './fans';
 import type { People } from './people';
+import { ScoreTable } from './scoreTable';
 import { glasshouse, lantern, rooftop, seaside, type StandOpts, type VenueBuild } from './venues';
 
 const HALL = { x: 30, zBack: -30, zFront: 24, h: 14 };
@@ -31,6 +32,7 @@ export class Arena {
   private fans: Fans | null = null;
   private seats: Seat[] = [];
   private umpireFig: Figure | null = null;
+  private table = new ScoreTable();
   private people: People | null = null;
   private realistic = false;
   private venue: VenueBuild | null = null;
@@ -43,6 +45,7 @@ export class Arena {
 
   constructor() {
     const g = this.group;
+    g.add(this.table.group);
     const build = { glasshouse, lantern, rooftop, seaside }[VENUE as 'glasshouse'];
     if (build) {
       this.venue = build(g);
@@ -116,7 +119,8 @@ export class Arena {
     this.realistic = on;
     if (on && !this.people) {
       const { loadPeople } = await import('./people');
-      const people = await loadPeople([...this.seats, { x: -(MAT_W / 2 + 0.2), y: 0, z: 1.2, ph: 0, yaw: Math.PI / 2, top: 0x2b3350 }]);
+      const people = await loadPeople([...this.seats, { x: -(MAT_W / 2 + 0.2), y: 0, z: 1.2, ph: 0, yaw: Math.PI / 2, top: 0x2b3350 },
+        { ...ScoreTable.SEAT, ph: 2, yaw: 0, top: 0x2b3350 }]);
       if (this.people || !this.realistic) { people.dispose(); return; }
       this.people = people;
       this.group.add(people.group);
@@ -126,6 +130,7 @@ export class Arena {
       this.people = null;
     }
     const cartoon = !this.people;
+    this.table.cartoon = cartoon;
     if (this.fans) this.fans.group.visible = cartoon;
     if (this.crowd) this.crowd.body.visible = this.crowd.head.visible = cartoon;
     if (this.umpireFig) this.umpireFig.root.visible = cartoon;
@@ -135,7 +140,8 @@ export class Arena {
   /** The crowd jumps when a rally ends; size is the rally length. */
   cheer(size: number) { this.excite = Math.min(1, 0.3 + size * 0.05); }
 
-  update(t: number, dt: number) {
+  update(t: number, dt: number, score: { p: number; a: number }) {
+    this.table.update(score, dt);
     if (!this.people) for (const e of this.extras) {
       // A simple practice drill: swing every period, shuffle in between.
       const k = (t + e.off) % (e.period * 2);

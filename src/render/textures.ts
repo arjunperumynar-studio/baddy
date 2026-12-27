@@ -147,7 +147,7 @@ export function featherTexture() {
   return tex(c);
 }
 
-const DISPLAY = "'DM Serif Display', Georgia, serif";
+export const DISPLAY = "'DM Serif Display', Georgia, serif";
 
 /** Draws the Shuttl mark centred at (x, y), `size` pixels tall. */
 function drawMark(g: CanvasRenderingContext2D, x: number, y: number, size: number, skirt: string, cork: string, ground: string) {

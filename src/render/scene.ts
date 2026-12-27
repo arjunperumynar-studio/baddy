@@ -189,7 +189,7 @@ export class Scene {
   private drawMatch(g: Game, aim: { x: number; z: number } | null, dt: number, opts: { attract: boolean; markers: boolean }) {
     this.cold = false;
     const P = g.P, sh = g.sh, t = g.t;
-    this.arena.update(performance.now() / 1000, dt);
+    this.arena.update(performance.now() / 1000, dt, g.score);
 
     // Camera: raised behind the baseline, drifting a little with the player and the shuttle but
     // always wide enough to see the whole far court.

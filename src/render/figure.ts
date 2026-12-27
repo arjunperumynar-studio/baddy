@@ -436,6 +436,16 @@ export class Figure implements Avatar {
   }
 
   /** Shapes are shared between the cartoons and stay. So are a few materials, which three.js rebuilds if needed. */
+  /** Sits behind a table: no racket, legs or shadow, and both hands forward on the table top. */
+  sit() {
+    this.legL.visible = this.legR.visible = this.shadow.visible = false;
+    for (const o of this.arm.children.slice(-3)) o.visible = false;
+    this.v.set(-0.35, -0.62, -0.7).normalize();
+    this.arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), this.v);
+    this.v.x *= -1;
+    this.free.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), this.v);
+  }
+
   dispose() { this.root.traverse((o) => { if (o instanceof THREE.Mesh) (o.material as THREE.Material).dispose(); }); }
 
   /** The arm rotation that points the racket from the shoulder at a contact point given in the body frame. */
