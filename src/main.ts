@@ -57,6 +57,9 @@ let game: Game = attract();
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 let state: 'menu' | 'play' | 'paused' | 'result' = 'menu';
 let draft: Swipe | null = null;
+/** Seconds left before a rally picks up after a pause, so both thumbs can find their places. */
+let hold = 0;
+const HOLD = 1.8;
 
 function attract() {
   const g = new Game({ ...settings, difficulty: 'pro' });
@@ -66,8 +69,8 @@ function attract() {
 
 const input = new Input($('touch'), {
   move: (x, z) => { game.move.x = x; game.move.z = z; },
-  dash: () => game.dash(),
-  swipe: (s, age) => { if (state === 'play') game.swing(s, age); },
+  dash: () => { if (!hold) game.dash(); },
+  swipe: (s, age) => { if (state === 'play' && !hold) game.swing(s, age); },
   drafting: (s) => { draft = s; },
 });
 /** Pass the settings that act outside the match on to the parts that use them. */
@@ -77,6 +80,8 @@ function applySettings() {
   haptics.on = settings.haptics;
   setSound(settings.sound);
   scene.zoom = zoomDistance(settings.zoom);
+  // The match plays from its own copy of the settings, and this one may change part-way.
+  game.settings.autoCentre = settings.autoCentre;
 }
 applySettings();
 
@@ -307,7 +312,10 @@ const show = (id: string, on: boolean) => { $(id).hidden = !on; };
 function panels(which: string | null) {
   for (const id of ['menu', 'profile', 'shots', 'player', 'match', 'settings', 'how', 'paused', 'result']) show(id, id === which);
   if (which === 'how' && state === 'menu') show('menu', true);
-  show('hud', state === 'play' || state === 'paused');
+  show('hud', state === 'play');
+  // Rows that reload the app or change home can't be used mid-match.
+  for (const id of ['settings', 'how']) $(id).classList.toggle('in-match', state === 'paused');
+  if (which === 'paused') openPause();
   if (which === 'menu' && home === 'shuttle') { scroller?.note('profile', summary(record).style?.name ?? 'Your games and shots'); scroller?.back(); }
   if (which === 'player') openStage(); else if (stage) closeStage();
   closeProfile();
@@ -324,6 +332,8 @@ function startMatch() {
   game = new Game({ ...settings, profiles: lineup(player, settings.format === 'doubles') });
   tally = new Tally(game.you);
   state = 'play';
+  setHold(0);
+  closePages();
   panels(null);
   void document.documentElement.requestFullscreen?.().catch(() => {});
 }
@@ -334,24 +344,73 @@ $('again').onclick = startMatch;
 // Anything with data-go opens that page; a page's back button goes to 'menu'.
 for (const b of document.querySelectorAll<HTMLElement>('[data-go]')) b.addEventListener('click', () => go(b.dataset.go!));
 /** Pages opened from home are history entries, so the phone's back button closes them. */
-const pageOpen = () => (history.state as { page?: string } | null)?.page;
+type Entry = { page?: string; depth?: number } | null;
+const pageOpen = () => (history.state as Entry)?.page;
+const depth = () => (history.state as Entry)?.depth ?? 0;
+/** Drops every page's history entry at once, for leaving a match or its pause menu. */
+function closePages() { if (depth()) history.go(-depth()); }
 function go(page: string) {
   if (page === 'menu') { if (pageOpen()) history.back(); else panels('menu'); return; }
-  history.pushState({ page }, '');
+  history.pushState({ page, depth: depth() + 1 }, '');
   panels(page);
 }
-addEventListener('popstate', () => { if (state === 'menu') panels(pageOpen() ?? 'menu'); });
-let helpInPlay = false;
-$('helpBtn').onclick = () => { if (state === 'play') { state = 'paused'; helpInPlay = true; panels('how'); } };
-$('howBack').onclick = () => {
-  if (helpInPlay) { helpInPlay = false; state = 'play'; panels(null); } else go('menu');
-};
-$('pause').onclick = () => { if (state === 'play') { state = 'paused'; panels('paused'); } };
-$('resume').onclick = () => { state = 'play'; panels(null); };
-const toMenu = () => { state = 'menu'; game = attract(); panels('menu'); };
-$('quit').onclick = toMenu;
+addEventListener('popstate', () => {
+  if (state === 'menu') panels(pageOpen() ?? 'menu');
+  // Back out of the pause menu, or the help opened with ?, is back to the match.
+  else if (state === 'paused') { const page = pageOpen(); if (page) panels(page); else resume(); }
+});
+/** Stops the match and opens a page over it: the pause menu, or the help. */
+function pause(page: 'paused' | 'how' = 'paused') { if (state === 'play') { state = 'paused'; setHold(0); go(page); } }
+function resume() {
+  state = 'play';
+  setHold(game.mode === 'rally' ? HOLD : 0);
+  panels(null);
+}
+function setHold(s: number) {
+  hold = Math.max(0, s);
+  show('ready', hold > 0);
+  if (hold) $('ready').textContent = String(Math.ceil(hold / HOLD * 3));
+}
+$('helpBtn').onclick = () => pause('how');
+/** Closes the page on top; from the first one over a match, that is back to the match. */
+function closeTop() { if (state === 'paused' && depth() <= 1) { resume(); closePages(); } else if (state !== 'play') go('menu'); }
+$('howBack').onclick = closeTop;
+$('pause').onclick = () => pause();
+$('resume').onclick = closeTop;
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.repeat) { if (state === 'paused') closeTop(); else pause(); } });
+const toMenu = () => { state = 'menu'; closePages(); game = attract(); panels('menu'); };
+/** Restart and Quit throw the match away, so the first tap asks and the second does it. */
+const RISKY: [string, () => void][] = [['restart', startMatch], ['quit', toMenu]];
+/** A nervous double tap isn't an answer, and a question left alone is taken back. */
+const DOUBLE_TAP = 400, ASK_FOR = 4000;
+let askedAt = 0, askTimer = 0;
+function ask(which: string | null) {
+  clearTimeout(askTimer);
+  for (const [id] of RISKY) {
+    const b = $(id), asking = id === which, word = b.querySelector('span')!;
+    b.classList.toggle('asking', asking);
+    word.textContent = word.textContent!.replace('?', '') + (asking ? '?' : '');
+    b.querySelector('small')!.textContent = asking ? 'Tap again to confirm' : '';
+  }
+  if (which) { askedAt = performance.now(); askTimer = window.setTimeout(() => ask(null), ASK_FOR); }
+}
+for (const [id, act] of RISKY) {
+  $(id).onclick = (e) => {
+    e.stopPropagation();
+    if (!$(id).classList.contains('asking')) ask(id);
+    else if (performance.now() - askedAt > DOUBLE_TAP) act();
+  };
+}
+$('paused').addEventListener('click', () => ask(null));
+function openPause() {
+  ask(null);
+  $('pauseYou').textContent = String(game.score.p);
+  $('pauseThem').textContent = String(game.score.a);
+  $('pauseFormat').textContent = `${settings.format === 'doubles' ? 'Doubles' : 'Singles'} to ${settings.points}`;
+  $('paused').focus({ preventScroll: true });
+}
 $('toMenu').onclick = toMenu;
-document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') { state = 'paused'; panels('paused'); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
 // ------------------------------------------------------------------ HUD
 let calloutTimer = 0;
@@ -445,7 +504,7 @@ function handleEvents() {
       case 'over':
         record = addMatch(record, tally, game.score.p, game.score.a);
         saveRecord(record);
-        setTimeout(() => results(e.winner === 'p'), 900);
+        setTimeout((over: Game) => { if (game === over) results(e.winner === 'p'); }, 900, game);
         break;
       case 'rush': break;
     }
@@ -502,8 +561,9 @@ function livePower() {
 }
 
 function results(won: boolean) {
-  if (state !== 'play') return;
+  if (state !== 'play' && state !== 'paused') return;
   state = 'result';
+  closePages();
   const g = game, s = g.stats;
   $('resTitle').textContent = `${won ? 'You win' : 'CPU wins'} ${g.score.p}–${g.score.a}`;
   const items: [string, string][] = [
@@ -613,7 +673,8 @@ function frame(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   const atHome = state === 'menu' && !stage && home === 'shuttle';
-  if (state === 'play' || (state === 'menu' && !stage && !atHome)) game.update(dt);
+  if (state === 'play' && hold) setHold(hold - dt);
+  else if (state === 'play' || (state === 'menu' && !stage && !atHome)) game.update(dt);
   if (atHome) scroller?.update(opening ? 0 : dt);
   opening?.step(dt);
   if (state === 'menu' && game.mode === 'over') game = attract();
