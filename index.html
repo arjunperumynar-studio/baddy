@@ -32,6 +32,7 @@
       <div class="meter right" id="rush"><span>Rush</span><i><b></b></i></div>
       <div id="rally"></div>
       <div id="callout"></div>
+      <div id="ready" hidden></div>
       <div id="hint"><i>?</i><span id="hintText"></span></div>
       <div id="power">
         <div class="pw-top"><b id="pwShot"></b><span id="pwTime"></span></div>
@@ -158,16 +159,16 @@
       <p><b>Keyboard:</b> WASD or arrows to move, drag with the mouse on the right half to hit.</p>
       <div class="buttons"><button id="howBack" class="primary">Got it</button></div>
     </section>
-    <section id="paused" role="dialog" aria-labelledby="pausedTitle" hidden>
+    <section id="paused" role="dialog" aria-modal="true" aria-labelledby="pausedTitle" tabindex="-1" hidden>
       <button class="round sound" role="switch" data-key="sound" aria-label="Sound effects"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.4L12 18.5V5.5L7.4 9.5z" /><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.5a7.8 7.8 0 0 1 0 11" /><path class="off" d="M16 9.7l4.6 4.6M20.6 9.7L16 14.3" /></svg></button>
       <div class="pause-in">
-        <header><h2 id="pausedTitle">Paused</h2><p class="pause-score"><span id="pauseYou"></span><i>&ndash;</i><span id="pauseThem"></span></p><p id="pauseFormat"></p></header>
+        <header><h2 id="pausedTitle">Paused</h2><p class="pause-score"><span><b id="pauseYou"></b><small>You</small></span><i>&ndash;</i><span><b id="pauseThem"></b><small>CPU</small></span></p><p id="pauseFormat"></p></header>
         <div class="pause-list">
           <button id="resume">Resume</button>
           <button data-go="how">How to play</button>
           <button data-go="settings">Settings</button>
-          <button id="restart" data-sure="Restart?">Restart</button>
-          <button id="quit" data-sure="Quit?">Quit</button>
+          <button id="restart"><span>Restart</span><small aria-live="polite"></small></button>
+          <button id="quit"><span>Quit</span><small aria-live="polite"></small></button>
         </div>
       </div>
     </section>
