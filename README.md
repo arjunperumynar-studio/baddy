@@ -28,6 +28,7 @@ Same setup as Crates and Tilecraft (Vite, `base: './'`, the build-time service w
 | `src/render/venues.ts`, `src/render/venueTextures.ts` | The four other venues (Glasshouse, Lantern night, Rooftop, Seaside pavilion) and their canvas textures: skies, tiles, decks, pavers, sand, sea, glass, leaves, awnings, facades |
 | `src/render/fans.ts` | The polished crowd: instanced chibi fans with knit tops, faces, six hair styles, props (fan flags, foam fingers, balloons, signs) and cheering arms |
 | `src/render/arena.ts` | The venue: a warehouse tournament hall with a show court, practice courts with players drilling, stands with an instanced crowd that cheers long rallies, ad boards, umpire's chair, trusses and lights |
+| `src/render/scoreTable.ts` | The scorer's table at the far end: a seated referee between two flip-card stands that show the score, each flipping by itself when a point is won |
 | `src/render/figure.ts` | Chibi players: the racket is aimed at the real contact point and turned through an overhead, forehand, backhand, underarm or diving stroke |
 | `src/render/stage.ts` | The Character page's scene: the chosen character, and the walk off and on when it changes |
 | `src/render/feather.ts`, `src/render/shuttle.glb` | The parts both 3D shuttles are built from (feather, quill, thread, cork, band), with their materials and the dye that climbs a feather. Rebuild the model with `scripts/shuttle.py` in Blender |
@@ -90,8 +91,9 @@ gold `#ffcf6e` for Perfect, ink `#3b2f4a`), the pleated-skirt shuttle mark in `s
 Display (upright) for the wordmark, titles, callouts and score (bundled in `public/fonts`, SIL Open Font License;
 UI text stays in the system sans).
 
-The match score is one line of large numerals over a plum fade (`#score` in `index.html`). A shuttle marks the
-server, the number swells when a point is won, and the line under it says "Game point" or counts a long rally.
+The match score is only on the flip cards at the far end of the court (`src/render/scoreTable.ts`); the header holds
+pause, the Rush bar, and a line that says "Game point" or counts a long rally. `FAR_END` in `src/render/textures.ts`
+sets how far the table, boards and stands sit behind the court.
 
 ## Homepage and help
 
@@ -117,8 +119,9 @@ points and venue. Settings is one page: Controls and Display. A
 character's summary, backdrop and stats live in `src/ui/roster.ts`. Stats are real multipliers for the match (`lineup()` gives every
 player in it their character's), each set adds up to 3, and the cartoon is even at 1. Any element
 with `data-go="page"` opens that page, so a new one (a shop, say) needs a section, a card and its id in `panels()`.
-Changing the venue or art style reloads and comes back to the same page. In the polished look the players' parts have rounded rims and thin, soft plum outlines. Tips show in a floating card at the bottom during play, and the `?` button opens How to
-play as a bottom sheet. Zoom is a percentage in Settings (tap the number to reset to 100%); there is no pinch or wheel zoom.
+Changing the venue or art style reloads and comes back to the same page. In the polished look the players' parts have rounded rims and thin, soft plum outlines. Tips show in a floating card at the bottom during play, and How to
+play opens as a bottom sheet from the pause menu. Stamina is an arc beside your player (`drawStamina` in `src/main.ts`), gold when
+low; it is never drawn for the CPU, who tires, slows and recovers by the same rules. Zoom is a percentage in Settings (tap the number to reset to 100%); there is no pinch or wheel zoom.
 Return to centre (off by default) walks the player back to base after their shot; off, they only move when told
 to (`autoCentre` in `src/sim/game.ts`). The double-tap dash works either way.
 Your hits sound crisper the better they are timed: a mishit is a dull knock around 420 Hz, a Perfect a bright crack

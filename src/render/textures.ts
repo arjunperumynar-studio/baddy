@@ -21,6 +21,8 @@ export function tex(c: HTMLCanvasElement, repeat?: [number, number]) {
 /** A full badminton court mat with its surround, lines included. Size in metres: MAT_W × MAT_L. */
 export const MAT_W = COURT.doublesHalfW * 2 + 2.4;
 export const MAT_L = COURT.halfL * 2 + 3.2;
+/** Where the far end's table, boards and stands start: open floor between them and the mat. */
+export const FAR_END = -MAT_L / 2 - 1.4;
 export function courtTexture(court: string, surround: string, line = '#ffffff', border?: string) {
   const ppm = 90;
   const { c, g } = canvas(Math.round(MAT_W * ppm), Math.round(MAT_L * ppm));
@@ -147,7 +149,7 @@ export function featherTexture() {
   return tex(c);
 }
 
-const DISPLAY = "'DM Serif Display', Georgia, serif";
+export const DISPLAY = "'DM Serif Display', Georgia, serif";
 
 /** Draws the Shuttl mark centred at (x, y), `size` pixels tall. */
 function drawMark(g: CanvasRenderingContext2D, x: number, y: number, size: number, skirt: string, cork: string, ground: string) {

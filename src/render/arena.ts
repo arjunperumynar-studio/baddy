@@ -6,15 +6,16 @@
 import * as THREE from 'three';
 import { COURT } from '../sim/physics';
 import { Figure, type Look, type Pose } from './figure';
-import { MAT_L, MAT_W, brandTexture, courtMaterial, floorTexture, netTexture, wallTexture, windowTexture } from './textures';
+import { FAR_END, MAT_L, MAT_W, brandTexture, courtMaterial, floorTexture, netTexture, wallTexture, windowTexture } from './textures';
 import { VENUE, polished } from './style';
 import { Fans, type Seat } from './fans';
 import type { People } from './people';
+import { ScoreTable } from './scoreTable';
 import { glasshouse, lantern, rooftop, seaside, type StandOpts, type VenueBuild } from './venues';
 
 const HALL = { x: 30, zBack: -30, zFront: 24, h: 14 };
 const SIDE_X = [-19, -9.6, 9.6, 19];
-const HALL_STANDS: StandOpts = { rows: 9, w: 15, z0: -MAT_L / 2 - 2.2, depth: 0.85, rise: 0.48, colors: [0xf4d6cb, 0xe8beb1], rail: 0xd9b6ab };
+const HALL_STANDS: StandOpts = { rows: 9, w: 15, z0: FAR_END - 2.2, depth: 0.85, rise: 0.48, colors: [0xf4d6cb, 0xe8beb1], rail: 0xd9b6ab };
 
 const LOOKS: Look[] = [
   { shirt: 0xfffaf5, shorts: 0x3b2f4a, skin: 0xe8b48f, hair: 0x2a1d14, shoes: 0xffffff, trim: 0xffb3a7 },
@@ -31,6 +32,7 @@ export class Arena {
   private fans: Fans | null = null;
   private seats: Seat[] = [];
   private umpireFig: Figure | null = null;
+  private table = new ScoreTable();
   private people: People | null = null;
   private realistic = false;
   private venue: VenueBuild | null = null;
@@ -43,6 +45,7 @@ export class Arena {
 
   constructor() {
     const g = this.group;
+    g.add(this.table.group);
     const build = { glasshouse, lantern, rooftop, seaside }[VENUE as 'glasshouse'];
     if (build) {
       this.venue = build(g);
@@ -116,7 +119,8 @@ export class Arena {
     this.realistic = on;
     if (on && !this.people) {
       const { loadPeople } = await import('./people');
-      const people = await loadPeople([...this.seats, { x: -(MAT_W / 2 + 0.2), y: 0, z: 1.2, ph: 0, yaw: Math.PI / 2, top: 0x2b3350 }]);
+      const people = await loadPeople([...this.seats, { x: -(MAT_W / 2 + 0.2), y: 0, z: 1.2, ph: 0, yaw: Math.PI / 2, top: 0x2b3350 },
+        { ...ScoreTable.SEAT, ph: 2, yaw: 0, top: 0x2b3350 }]);
       if (this.people || !this.realistic) { people.dispose(); return; }
       this.people = people;
       this.group.add(people.group);
@@ -126,6 +130,7 @@ export class Arena {
       this.people = null;
     }
     const cartoon = !this.people;
+    this.table.cartoon = cartoon;
     if (this.fans) this.fans.group.visible = cartoon;
     if (this.crowd) this.crowd.body.visible = this.crowd.head.visible = cartoon;
     if (this.umpireFig) this.umpireFig.root.visible = cartoon;
@@ -135,7 +140,8 @@ export class Arena {
   /** The crowd jumps when a rally ends; size is the rally length. */
   cheer(size: number) { this.excite = Math.min(1, 0.3 + size * 0.05); }
 
-  update(t: number, dt: number) {
+  update(t: number, dt: number, score: { p: number; a: number }) {
+    this.table.update(score, dt);
     if (!this.people) for (const e of this.extras) {
       // A simple practice drill: swing every period, shuffle in between.
       const k = (t + e.off) % (e.period * 2);
@@ -200,7 +206,7 @@ export class Arena {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.12), [0, 0, 0, 0, 1, 1].map((k) => (k ? new THREE.MeshBasicMaterial({ map: tex }) : new THREE.MeshLambertMaterial({ color: 0xead2c8 }))));
       m.position.set(x, h / 2, z); m.rotation.y = ry; g.add(m);
     };
-    mk(ad, 12, 0.9, 0, -MAT_L / 2 - 0.6, 0);
+    mk(ad, 12, 0.9, 0, FAR_END - 0.6, 0);
     mk(ad2, 12, 0.9, 0, MAT_L / 2 + 0.6, Math.PI);
     for (const sx of [-1, 1]) mk(sx < 0 ? ad2 : ad, MAT_L - 1, 0.6, sx * (MAT_W / 2 + 0.5), 0, sx * Math.PI / 2 * -1);
     if (!hall) return;

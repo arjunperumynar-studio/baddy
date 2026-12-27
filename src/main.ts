@@ -1,5 +1,5 @@
 import './ui/styles.css';
-import { EARLY, Game, type Settings, type SwingRead } from './sim/game';
+import { EARLY, Game, TIRED, type Settings, type SwingRead } from './sim/game';
 import { SHOTS, type Swipe } from './sim/shots';
 import { Scene } from './render/scene';
 import { DEFAULT_SENSITIVITY, Input, isSensitivity, stickRadius, type Sensitivity } from './ui/input';
@@ -356,11 +356,11 @@ function go(page: string) {
 }
 addEventListener('popstate', () => {
   if (state === 'menu') panels(pageOpen() ?? 'menu');
-  // Back out of the pause menu, or the help opened with ?, is back to the match.
+  // Back out of the pause menu is back to the match.
   else if (state === 'paused') { const page = pageOpen(); if (page) panels(page); else resume(); }
 });
-/** Stops the match and opens a page over it: the pause menu, or the help. */
-function pause(page: 'paused' | 'how' = 'paused') { if (state === 'play') { state = 'paused'; setHold(0); go(page); } }
+/** Stops the match and opens the pause menu over it. */
+function pause() { if (state === 'play') { state = 'paused'; setHold(0); go('paused'); } }
 function resume() {
   state = 'play';
   setHold(game.mode === 'rally' ? HOLD : 0);
@@ -371,11 +371,10 @@ function setHold(s: number) {
   show('ready', hold > 0);
   if (hold) $('ready').textContent = String(Math.ceil(hold / HOLD * 3));
 }
-$('helpBtn').onclick = () => pause('how');
 /** Closes the page on top; from the first one over a match, that is back to the match. */
 function closeTop() { if (state === 'paused' && depth() <= 1) { resume(); closePages(); } else if (state !== 'play') go('menu'); }
 $('howBack').onclick = closeTop;
-$('pause').onclick = () => pause();
+$('pause').onclick = pause;
 $('resume').onclick = closeTop;
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.repeat) { if (state === 'paused') closeTop(); else pause(); } });
 const toMenu = () => { state = 'menu'; closePages(); game = attract(); panels('menu'); };
@@ -424,23 +423,8 @@ function callout(text: string, tone: 'perfect' | 'good' | 'bad' | '' = '') {
   calloutTimer = window.setTimeout(() => (el.className = ''), 950);
 }
 
-/** A point won makes its number swell, so the eye goes to the new score. */
-function writeScore(id: 'sp' | 'sa', points: number) {
-  const el = $(id), was = Number(el.textContent);
-  if (was === points) return;
-  el.textContent = String(points);
-  if (points > was && !calm.matches) {
-    el.animate([{ transform: 'none' }, { transform: 'scale(1.36)', offset: 0.22 }, { transform: 'scale(1.3)', offset: 0.55 }, { transform: 'none' }], { duration: 1100, easing: 'ease-out' });
-  }
-}
-
 function hud() {
   const g = game;
-  writeScore('sp', g.score.p);
-  writeScore('sa', g.score.a);
-  $('srvp').classList.toggle('on', g.server === 'p');
-  $('srva').classList.toggle('on', g.server === 'a');
-  ($('stamina').querySelector('b') as HTMLElement).style.width = `${g.stamina}%`;
   ($('rush').querySelector('b') as HTMLElement).style.width = `${g.rushMeter}%`;
   $('rush').classList.toggle('full', g.rushMeter >= 100);
   const r = $('rally');
@@ -595,6 +579,28 @@ function results(won: boolean) {
 }
 
 // ------------------------------------------------------------------ overlay
+/**
+ * Your stamina: a short arc beside your player, on the side away from the racket. It empties from the
+ * top, turns gold when you are tired, and is faint while full. Only you see yours; the CPU's is hidden.
+ */
+function drawStamina(w: number, h: number) {
+  const g = game, { x, z } = g.P, full = g.stamina / 100;
+  const feet = scene.toScreen({ x, y: 0, z }, w, h), head = scene.toScreen({ x, y: 1.8, z }, w, h);
+  const tall = feet.y - head.y, r = Math.max(26, tall * 0.62), cy = feet.y - tall * 0.5;
+  const half = 0.75, from = Math.PI - half, to = Math.PI + half;
+  ctx.save();
+  ctx.globalAlpha = full > 0.99 ? 0.55 : 1;
+  ctx.lineCap = 'round';
+  const arc = (a: number, b: number, color: string, width: number) => {
+    ctx.strokeStyle = color; ctx.lineWidth = width;
+    ctx.beginPath(); ctx.arc(feet.x, cy, r, a, b); ctx.stroke();
+  };
+  arc(from, to, '#fff5eee6', 5);
+  arc(from, to, '#3b2f4a59', 3);
+  if (full > 0.01) arc(from, from + (to - from) * full, g.stamina < TIRED ? '#f0a92e' : '#e8735f', 3);
+  ctx.restore();
+}
+
 function drawOverlay(w: number, h: number) {
   const dpr = Math.min(devicePixelRatio, 2);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -607,7 +613,7 @@ function drawOverlay(w: number, h: number) {
     if (tt < 0.9 && tt > -g.level.window) {
       const s = scene.toScreen(g.sh.p, w, h);
       const r = 18 + Math.max(0, tt) * 120;
-      const low = g.stamina < 30 ? 0.8 : 1;
+      const low = g.stamina < TIRED ? 0.8 : 1;
       const inWin = tt <= g.level.window * low * EARLY && -tt <= g.level.window * low, perfect = Math.abs(tt) <= g.level.perfect * low;
       ctx.lineWidth = 4;
       ctx.strokeStyle = perfect ? '#f0a92e' : inWin ? '#2fae7f' : '#3b2f4acc';
@@ -617,6 +623,7 @@ function drawOverlay(w: number, h: number) {
       ctx.beginPath(); ctx.arc(s.x, s.y, 18, 0, Math.PI * 2); ctx.stroke();
     }
   }
+  drawStamina(w, h);
   // Joystick ring, only while the thumb is down.
   const j = input.joy;
   if (j) {
