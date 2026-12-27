@@ -424,18 +424,29 @@ function callout(text: string, tone: 'perfect' | 'good' | 'bad' | '' = '') {
   calloutTimer = window.setTimeout(() => (el.className = ''), 950);
 }
 
+/** A point won makes its number swell, so the eye goes to the new score. */
+function writeScore(id: 'sp' | 'sa', points: number) {
+  const el = $(id), was = Number(el.textContent);
+  if (was === points) return;
+  el.textContent = String(points);
+  if (points > was && !calm.matches) {
+    el.animate([{ transform: 'none' }, { transform: 'scale(1.36)', offset: 0.22 }, { transform: 'scale(1.3)', offset: 0.55 }, { transform: 'none' }], { duration: 1100, easing: 'ease-out' });
+  }
+}
+
 function hud() {
   const g = game;
-  $('sp').textContent = String(g.score.p);
-  $('sa').textContent = String(g.score.a);
-  $('srvp').className = g.server === 'p' ? 'on' : '';
-  $('srva').className = g.server === 'a' ? 'on' : '';
+  writeScore('sp', g.score.p);
+  writeScore('sa', g.score.a);
+  $('srvp').classList.toggle('on', g.server === 'p');
+  $('srva').classList.toggle('on', g.server === 'a');
   ($('stamina').querySelector('b') as HTMLElement).style.width = `${g.stamina}%`;
   ($('rush').querySelector('b') as HTMLElement).style.width = `${g.rushMeter}%`;
   $('rush').classList.toggle('full', g.rushMeter >= 100);
   const r = $('rally');
-  r.style.opacity = g.rally >= 6 && g.mode === 'rally' ? '1' : '0';
-  if (g.rally >= 6) r.textContent = `Rally ${g.rally}`;
+  const under = g.rally >= 6 && g.mode === 'rally' ? `Rally ${g.rally}` : g.gamePoint ? 'Game point' : '';
+  r.style.opacity = under ? '1' : '0';
+  if (under && r.textContent !== under) r.textContent = under;
   tip(g);
 }
 

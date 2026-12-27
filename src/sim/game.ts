@@ -593,13 +593,22 @@ export class Game {
     this.holdShuttle();
   }
 
+  /** Does x points against y win the game? By two clear points, or at the cap. */
+  private wins(x: number, y: number) {
+    const target = this.settings.points, cap = target === 21 ? 30 : target === 15 ? 21 : 15;
+    return (x >= target && x - y >= 2) || x >= cap;
+  }
+  /** One more point to either side would win the game. */
+  get gamePoint() {
+    const { p, a } = this.score;
+    return !this.wins(p, a) && !this.wins(a, p) && (this.wins(p + 1, a) || this.wins(a + 1, p));
+  }
+
   private nextPoint() {
     const { p, a } = this.score;
-    const target = this.settings.points, cap = target === 21 ? 30 : target === 15 ? 21 : 15;
-    const won = (x: number, y: number) => (x >= target && x - y >= 2) || x >= cap;
-    if (won(p, a) || won(a, p)) {
+    if (this.wins(p, a) || this.wins(a, p)) {
       this.mode = 'over';
-      this.emit({ type: 'over', winner: won(p, a) ? 'p' : 'a' });
+      this.emit({ type: 'over', winner: this.wins(p, a) ? 'p' : 'a' });
       return;
     }
     this.setupServe();
