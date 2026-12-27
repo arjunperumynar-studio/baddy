@@ -7,7 +7,7 @@ import { buzz, canBuzz, haptics, setSound, sfx, unlockAudio, wakeAudio } from '.
 import { HOME_OPTIONS, HomeScroller } from './ui/home';
 import { ShuttleHome } from './render/shuttleHome';
 import { DEFAULT_ZOOM, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, cleanZoom, zoomDistance } from './ui/zoom';
-import { playSplash } from './ui/splash';
+import { Opening, revealHome } from './ui/splash';
 import { closeProfile, openProfile, openShots } from './ui/profile';
 import { Tally, addMatch, loadRecord, saveRecord, summary } from './ui/record';
 import type { Stage } from './render/stage';
@@ -17,7 +17,7 @@ import { CHARACTERS, STAT_BARS, VENUE_NAMES, character, lineup, playerPicture, s
 // Changing the venue or art style reloads the page; the opening doesn't play again for that.
 let reopening = false;
 try { reopening = !!sessionStorage.getItem('shuttl.page'); } catch { /* no storage */ }
-if (reopening) document.getElementById('splash')?.remove(); else playSplash();
+if (reopening) { document.getElementById('splash')?.remove(); revealHome(); }
 
 registerServiceWorker();
 
@@ -210,7 +210,9 @@ if (!canBuzz()) {
   $('hapticsNone').hidden = false;
 }
 syncSeg();
-applyPlayer();
+// The match's models are large enough to stutter the opening, so they are fetched once it has landed.
+let opening = reopening ? null : new Opening(() => (home === 'shuttle' ? shuttleHome : null), () => { opening = null; applyPlayer(); });
+if (!opening) applyPlayer();
 
 // The Character page: the character stands on a stage of their own, and a swipe brings on the next one.
 let stage: Stage | null = null;
@@ -612,7 +614,8 @@ function frame(now: number) {
   last = now;
   const atHome = state === 'menu' && !stage && home === 'shuttle';
   if (state === 'play' || (state === 'menu' && !stage && !atHome)) game.update(dt);
-  if (atHome) scroller?.update(dt);
+  if (atHome) scroller?.update(opening ? 0 : dt);
+  opening?.step(dt);
   if (state === 'menu' && game.mode === 'over') game = attract();
   handleEvents();
   footwork(dt);
@@ -630,23 +633,26 @@ if (first === 'match' || first === 'settings') panels(first);
 else { if (history.state) history.replaceState(null, ''); panels('menu'); }
 (window as unknown as { baddy: unknown }).baddy = { get game() { return game; }, scene, start: startMatch };
 
-/** The service worker (dist/sw.js, written at build time) caches the whole app on first visit. */
+/**
+ * The service worker (dist/sw.js, written at build time) caches the whole app on first visit. A new version
+ * downloads in the background and waits until the app is out of sight (or opened afresh), so an update never
+ * restarts the opening or a match in front of you.
+ */
 function registerServiceWorker() {
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
   addEventListener('load', async () => {
     try {
       const reg = await navigator.serviceWorker.register('./sw.js');
-      const hadController = !!navigator.serviceWorker.controller;
-      const startedAt = performance.now();
+      let updating = false;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (hadController && performance.now() - startedAt < 8000) location.reload();
+        if (!updating) return;
+        try { sessionStorage.setItem(PAGE_KEY, 'menu'); } catch { /* no storage */ }
+        location.reload();
       });
-      if (reg.waiting) reg.waiting.postMessage('skip-waiting');
-      reg.addEventListener('updatefound', () => {
-        const w = reg.installing;
-        w?.addEventListener('statechange', () => {
-          if (w.state === 'installed' && hadController && performance.now() - startedAt < 8000) w.postMessage('skip-waiting');
-        });
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden || !reg.waiting || state !== 'menu' || pageOpen()) return;
+        updating = true;
+        reg.waiting.postMessage('skip-waiting');
       });
     } catch (e) {
       console.warn('Service worker registration failed', e);

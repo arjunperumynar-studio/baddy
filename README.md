@@ -92,8 +92,10 @@ UI text stays in the system sans).
 
 ## Homepage and help
 
-The app opens on a short animated sequence on Sorbet ink (`src/ui/splash.ts`): the pleated fan opens, the cork
-drops in, the mark tips to its lean and "shuttl" rises. Tap to skip; reduced-motion users get a quick fade.
+The app opens as one movement on Sorbet ink (`src/ui/splash.ts`). It starts as the exact picture of Android's launch screen (the finished
+mark, same size and place, on the manifest's `background_color`), which `vite.config.ts` writes into the HTML. "shuttl" rises, then the
+mark folds its fan and flies up, becoming home's 3D shuttle on the way while the ink warms to peach. It waits on the still mark until the 3D is
+ready. A tap hurries it; reduced-motion users get a fade. If the icon changes, change the mark in `splash.ts` to match.
 
 Home is a 3D shuttle over a list of big words (Play, Character, Format, Profile, Settings). The list is a native scroller that covers
 the screen and snaps to a stop for each word. The words themselves don't scroll: `HomeScroller` moves them, so the chosen one always
