@@ -12,7 +12,7 @@ import type { ShuttleHome } from './shuttleHome';
 import { castFor, polished, type AthleteId, type PlayerLook } from './style';
 
 // Sorbet: peach is you, lavender the opponent, mint means in, coral means out.
-const PEACH = 0xff9f90, LAV = 0xa58ee8, MINT = 0x3fbf8f, CORAL = 0xe8735f, INK = 0x3b2f4a;
+const PEACH = 0xff9f90, LAV = 0xa58ee8, MINT = 0x3fbf8f, CORAL = 0xe8735f, INK = 0x3b2f4a, GOLD = 0xffcf6e;
 
 const YOU: [Look, number] = [{ shirt: PEACH, shorts: INK, skin: 0xe8b48f, hair: 0x2a1d14, shoes: 0xffffff, trim: 0xfffaf5, band: 0xfffaf5, eye: 0x8a5a3c, grip: 0xb8a4f0, accent: 0xb8a4f0 }, 0x8f76de];
 
@@ -49,6 +49,8 @@ export class Scene {
   private shuttle = new THREE.Group();
   private tmp = new THREE.Vector3();
   private shadow: THREE.Mesh;
+  private serveMark = new THREE.Group();
+  private serveGlow = 0;
   private drop: THREE.Line;
   private trail: THREE.Mesh;
   private trailPts: THREE.Vector3[] = [];
@@ -95,7 +97,12 @@ export class Scene {
     const cross2 = cross.clone(); cross2.rotation.z = Math.PI / 2;
     this.landMark.add(cross, cross2);
     this.reach = flat(new THREE.RingGeometry(REACH - 0.04, REACH, 48), 0xffffff, 0.5);
-    this.scene.add(this.shadow, this.drop, this.trail, this.aimMark, this.landMark, this.reach);
+    // Whoever is serving stands in a gold circle.
+    this.serveMark.add(flat(new THREE.RingGeometry(0.62, 0.74, 48), GOLD, 1), flat(new THREE.CircleGeometry(0.62, 48), GOLD, 1));
+    this.serveMark.position.y = 0.011;
+    // Not tone mapped, so the gold stays bright on the mint mat.
+    for (const m of this.serveMark.children) ((m as THREE.Mesh).material as THREE.MeshBasicMaterial).toneMapped = false;
+    this.scene.add(this.serveMark, this.shadow, this.drop, this.trail, this.aimMark, this.landMark, this.reach);
   }
 
   resize(w: number, h: number) {
@@ -260,6 +267,14 @@ export class Scene {
     const dpos = this.drop.geometry.attributes.position as THREE.BufferAttribute;
     dpos.setXYZ(0, s.x, s.y, s.z); dpos.setXYZ(1, s.x, 0.02, s.z); dpos.needsUpdate = true;
     this.drop.visible = sh.live;
+
+    // On while the server holds the shuttle, then it opens out and fades once the serve is struck.
+    this.serveGlow = sh.held ? Math.min(1, this.serveGlow + dt / 0.2) : Math.max(0, this.serveGlow - dt / 0.5);
+    this.serveMark.visible = opts.markers && this.serveGlow > 0;
+    const at = g.serverPlayer.body;
+    if (sh.held) this.serveMark.position.set(at.x, 0.011, at.z);
+    this.serveMark.scale.setScalar(sh.held ? 1 : 1.3 - 0.3 * this.serveGlow);
+    this.serveMark.children.forEach((m, i) => (((m as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = this.serveGlow * (i ? 0.25 : 1)));
 
     // Ribbon trail coloured by pace: white soft, amber drive, red smash.
     if (sh.live) this.trailPts.push(new THREE.Vector3(s.x, s.y, s.z));
