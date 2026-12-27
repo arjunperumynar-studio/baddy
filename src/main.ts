@@ -373,7 +373,7 @@ function setHold(s: number) {
 }
 $('helpBtn').onclick = () => pause('how');
 /** Closes the page on top; from the first one over a match, that is back to the match. */
-function closeTop() { if (state === 'paused' && depth() <= 1) { resume(); closePages(); } else go('menu'); }
+function closeTop() { if (state === 'paused' && depth() <= 1) { resume(); closePages(); } else if (state !== 'play') go('menu'); }
 $('howBack').onclick = closeTop;
 $('pause').onclick = () => pause();
 $('resume').onclick = closeTop;
