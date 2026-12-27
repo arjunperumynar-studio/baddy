@@ -123,7 +123,7 @@
     </section>
     <section id="settings" class="page" hidden>
       <div class="page-in">
-        <header class="topbar"><button class="icon-btn" data-go="menu" aria-label="Back to home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button><h2>Settings</h2><span></span></header>
+        <header class="topbar"><button class="icon-btn" data-go="menu" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button><h2>Settings</h2><span></span></header>
         <h3>Controls</h3>
         <div class="group">
           <div class="row"><label>Racket hand</label><div class="seg" data-key="lefty"><button data-v="false">Right</button><button data-v="true">Left</button></div></div>
@@ -134,10 +134,10 @@
         <h3>Display</h3>
         <div class="group">
           <div class="row"><label>Zoom</label><div class="seg" data-key="zoom"><button id="zoomOut" data-v="-1" aria-label="Zoom out">&minus;</button><button id="zoomPct" data-v="reset" aria-label="Zoom, tap to reset to 100%" aria-live="polite">100%</button><button id="zoomIn" data-v="1" aria-label="Zoom in">+</button></div></div>
-          <div class="row"><label>Home screen</label><div class="seg" data-key="home"><button data-v="shuttle">Shuttle</button><button data-v="court">Court</button></div></div>
+          <div class="row between"><label>Home screen</label><div class="seg" data-key="home"><button data-v="shuttle">Shuttle</button><button data-v="court">Court</button></div></div>
           <div class="row"><label>Characters</label><div class="seg" data-key="cast"><button data-v="3d">3D</button><button data-v="cartoon">Cartoon</button></div></div>
-          <div class="row"><label>Court</label><div class="seg" data-key="floor"><button data-v="textured">Textured</button><button data-v="plain">Plain</button></div></div>
-          <div class="row"><label>Art style</label><div class="seg" data-key="look"><button data-v="polished">Polished</button><button data-v="classic">Classic</button></div></div>
+          <div class="row between"><label>Court</label><div class="seg" data-key="floor"><button data-v="textured">Textured</button><button data-v="plain">Plain</button></div></div>
+          <div class="row between"><label>Art style</label><div class="seg" data-key="look"><button data-v="polished">Polished</button><button data-v="classic">Classic</button></div></div>
         </div>
       </div>
     </section>
@@ -158,9 +158,18 @@
       <p><b>Keyboard:</b> WASD or arrows to move, drag with the mouse on the right half to hit.</p>
       <div class="buttons"><button id="howBack" class="primary">Got it</button></div>
     </section>
-    <section id="paused" class="panel" hidden>
-      <h2>Paused</h2>
-      <div class="buttons"><button id="resume" class="primary">Resume</button><button id="quit">Quit match</button></div>
+    <section id="paused" role="dialog" aria-labelledby="pausedTitle" hidden>
+      <button class="round sound" role="switch" data-key="sound" aria-label="Sound effects"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.4L12 18.5V5.5L7.4 9.5z" /><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.5a7.8 7.8 0 0 1 0 11" /><path class="off" d="M16 9.7l4.6 4.6M20.6 9.7L16 14.3" /></svg></button>
+      <div class="pause-in">
+        <header><h2 id="pausedTitle">Paused</h2><p class="pause-score"><span id="pauseYou"></span><i>&ndash;</i><span id="pauseThem"></span></p><p id="pauseFormat"></p></header>
+        <div class="pause-list">
+          <button id="resume">Resume</button>
+          <button data-go="how">How to play</button>
+          <button data-go="settings">Settings</button>
+          <button id="restart" data-sure="Restart?">Restart</button>
+          <button id="quit" data-sure="Quit?">Quit</button>
+        </div>
+      </div>
     </section>
     <section id="result" class="panel" hidden>
       <h2 id="resTitle"></h2>

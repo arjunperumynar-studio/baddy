@@ -303,11 +303,16 @@ window.addEventListener('keydown', (e) => { if (stage && (e.key === 'ArrowLeft' 
   for (const end of ['pointerup', 'pointercancel']) page.addEventListener(end, () => { from = null; });
 }
 
+/** Help opened with the ? button in a match, which goes straight back to the match. */
+let helpInPlay = false;
 const show = (id: string, on: boolean) => { $(id).hidden = !on; };
 function panels(which: string | null) {
   for (const id of ['menu', 'profile', 'shots', 'player', 'match', 'settings', 'how', 'paused', 'result']) show(id, id === which);
   if (which === 'how' && state === 'menu') show('menu', true);
-  show('hud', state === 'play' || state === 'paused');
+  show('hud', state === 'play' || helpInPlay);
+  // Rows that reload the app or change home can't be used mid-match.
+  $('settings').classList.toggle('in-match', state === 'paused');
+  if (which === 'paused') openPause();
   if (which === 'menu' && home === 'shuttle') { scroller?.note('profile', summary(record).style?.name ?? 'Your games and shots'); scroller?.back(); }
   if (which === 'player') openStage(); else if (stage) closeStage();
   closeProfile();
@@ -340,8 +345,7 @@ function go(page: string) {
   history.pushState({ page }, '');
   panels(page);
 }
-addEventListener('popstate', () => { if (state === 'menu') panels(pageOpen() ?? 'menu'); });
-let helpInPlay = false;
+addEventListener('popstate', () => { if (state === 'menu' || (state === 'paused' && !helpInPlay)) panels(pageOpen() ?? (state === 'menu' ? 'menu' : 'paused')); });
 $('helpBtn').onclick = () => { if (state === 'play') { state = 'paused'; helpInPlay = true; panels('how'); } };
 $('howBack').onclick = () => {
   if (helpInPlay) { helpInPlay = false; state = 'play'; panels(null); } else go('menu');
@@ -349,7 +353,28 @@ $('howBack').onclick = () => {
 $('pause').onclick = () => { if (state === 'play') { state = 'paused'; panels('paused'); } };
 $('resume').onclick = () => { state = 'play'; panels(null); };
 const toMenu = () => { state = 'menu'; game = attract(); panels('menu'); };
-$('quit').onclick = toMenu;
+/** Restart and Quit throw the match away, so the first tap asks and the second does it. */
+const RISKY: [string, () => void][] = [['restart', startMatch], ['quit', toMenu]];
+function ask(which: string | null) {
+  for (const [id] of RISKY) {
+    const b = $(id), asking = id === which;
+    b.classList.toggle('asking', asking);
+    b.textContent = asking ? b.dataset.sure! : b.dataset.label!;
+    if (asking) { const note = document.createElement('small'); note.textContent = 'Tap again to confirm'; b.append(note); }
+  }
+}
+for (const [id, act] of RISKY) {
+  const b = $(id);
+  b.dataset.label = b.textContent!;
+  b.onclick = (e) => { e.stopPropagation(); if (b.classList.contains('asking')) act(); else ask(id); };
+}
+$('paused').addEventListener('click', () => ask(null));
+function openPause() {
+  ask(null);
+  $('pauseYou').textContent = String(game.score.p);
+  $('pauseThem').textContent = String(game.score.a);
+  $('pauseFormat').textContent = `${settings.format === 'doubles' ? 'Doubles' : 'Singles'} to ${settings.points}`;
+}
 $('toMenu').onclick = toMenu;
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') { state = 'paused'; panels('paused'); } });
 

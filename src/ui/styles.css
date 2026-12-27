@@ -68,6 +68,29 @@ h2 { margin: 0 0 10px; font-size: 28px; }
 .buttons { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
 .buttons button { min-height: 48px; padding: 0 22px; border-radius: 14px; border: 1px solid #3b2f4a26; background: #3b2f4a0a; font-weight: 700; }
 .buttons .primary { background: var(--peach); color: var(--ink); border: 0; flex: 1; font-family: var(--display); font-style: normal; font-weight: 400; font-size: 20px; }
+/* The pause menu: big words in one column, over the match seen through plum. */
+#paused { position: fixed; inset: 0; z-index: 4; overflow-y: auto; background: #3b2f4ad4; color: var(--cream); animation: veil .18s ease-out; }
+@keyframes veil { from { opacity: 0; } }
+#paused .sound { width: 48px; height: 48px; background: none; color: inherit; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.pause-in { min-height: 100%; display: flex; flex-direction: column; justify-content: space-between; gap: 28px;
+  padding: calc(max(14px, env(safe-area-inset-top)) + 64px) max(32px, env(safe-area-inset-right)) calc(max(24px, env(safe-area-inset-bottom)) + 28px) max(32px, env(safe-area-inset-left)); }
+.pause-in header p { margin: 0; font-size: 15px; }
+.pause-in h2 { margin: 0; font-size: 24px; }
+.pause-in .pause-score { display: flex; gap: 14px; margin: 4px 0 6px; font: 400 68px/1 var(--display); font-variant-numeric: lining-nums; }
+.pause-score i { font-style: normal; opacity: .5; }
+#pauseYou { color: var(--peach); } #pauseThem { color: #cfc0f8; }
+.pause-list { display: grid; }
+.pause-list button { min-height: 68px; padding: 0; border: 0; background: none; color: inherit; text-align: left; font: 400 40px/1.1 var(--display); transition: transform .14s; }
+.pause-list button:active { transform: translateX(6px); }
+.pause-list #resume, .pause-list .asking { color: var(--peach); }
+.pause-list small { margin-left: 14px; font: 15px/1.2 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--cream); }
+#paused button:focus-visible { outline: 3px solid var(--lav); outline-offset: 2px; border-radius: 12px; }
+@media (max-width: 359px) { .pause-list button { font-size: 34px; } .pause-list small { margin-left: 10px; font-size: 13px; } }
+@media (orientation: landscape) and (max-height: 520px) {
+  .pause-in { display: grid; grid-template-columns: 2fr 3fr; align-items: center; padding-block: 16px; }
+  .pause-list button { min-height: 60px; font-size: 32px; }
+}
+@media (prefers-reduced-motion: reduce) { #paused { animation: none; } }
 /* How to play: a floating sheet at the bottom of the screen. */
 .sheet { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(620px, 94vw);
   max-height: min(78vh, 640px); overflow: auto; padding: 18px 22px; border-radius: 26px; z-index: 5;
@@ -206,6 +229,7 @@ body.lefty #power { right: auto; left: max(16px, env(safe-area-inset-left)); }
 .sound { position: absolute; top: max(14px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); }
 #menu .sound { width: 48px; height: 48px; }
 .sound[aria-checked=true] .off, .sound[aria-checked=false] .on { display: none; }
+#settings.in-match .between { display: none; }
 #settings h3 { margin: 18px 0 -8px; font-size: 22px; }
 /* Your profile, opposite the sound button. */
 .me { position: absolute; top: max(14px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); }
