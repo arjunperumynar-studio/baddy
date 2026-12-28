@@ -1,8 +1,8 @@
 /**
- * Feature flag for the art style. 'polished' is the detailed look (ink outlines, textured kit,
- * worn court lines, maple floor); 'classic' is the earlier flat look, kept so it can be switched
+ * Feature flag for the art style. 'polished' is the detailed look (worn court
+ * lines, maple floor); 'classic' is the earlier flat look, kept so it can be switched
  * back on. Read once at start-up: from ?look=classic|polished in the URL, else the Look setting.
- * Changing the setting reloads the page, since the venue and players are built once.
+ * Changing the setting reloads the page, since the venue is built once.
  */
 export type ArtStyle = 'polished' | 'classic';
 export const STYLE_KEY = 'shuttl.look';
@@ -55,16 +55,13 @@ function readVenue(): Venue {
 export const VENUE: Venue = readVenue();
 
 /**
- * Who you play as. 'cartoon' is the chibi in the peach kit, chosen for everyone by the Characters
- * setting (see `Cast`). The others are realistic models: picking one casts the rest as partner and
- * opponents, with a matching crowd. Their files are fetched only when the setting is '3d'.
+ * Who you play as. Picking one casts the rest as partner and opponents. Each is a model in
+ * public/models, downloaded when first needed.
  */
 export const ATHLETES = ['tourpro', 'smasher', 'operator', 'sprinter', 'wall', 'ace'] as const;
 export type AthleteId = typeof ATHLETES[number];
-export type PlayerLook = 'cartoon' | AthleteId;
-const isPlayer = (v: string | null): v is PlayerLook => v === 'cartoon' || (ATHLETES as readonly string[]).includes(v ?? '');
 
-/** The realistic cast for the four figures (you, partner, opponent, second opponent): you, then the others in turn. */
+/** The cast for the four figures (you, partner, opponent, second opponent): you, then the others in turn. */
 export function castFor(you: AthleteId): [AthleteId, AthleteId, AthleteId, AthleteId] {
   const i = ATHLETES.indexOf(you), at = (n: number) => ATHLETES[(i + n) % ATHLETES.length]!;
   return [you, at(2), at(1), at(3)];
@@ -80,24 +77,12 @@ export function readHome(): HomeStyle {
   return 'shuttle';
 }
 
-/** Feature flag for the characters: the newer 3D models, or the original cartoons. */
-export type Cast = '3d' | 'cartoon';
-export const CAST_KEY = 'shuttl.cast';
 export const PLAYER_KEY = 'shuttl.player';
-/** ?player=… wins, then the setting. */
-export function readCast(): Cast {
-  try {
-    const q = new URLSearchParams(location.search).get('player');
-    if (isPlayer(q)) return q === 'cartoon' ? 'cartoon' : '3d';
-    if (localStorage.getItem(CAST_KEY) === 'cartoon') return 'cartoon';
-  } catch { /* no window or storage, as in tests */ }
-  return '3d';
-}
-/** The 3D player from ?player=…, else the one picked on the Character page. */
+/** The player from ?player=…, else the one picked on the Character page. */
 export function readAthlete(): AthleteId {
   try {
     for (const v of [new URLSearchParams(location.search).get('player'), localStorage.getItem(PLAYER_KEY)]) {
-      if (isPlayer(v) && v !== 'cartoon') return v;
+      if ((ATHLETES as readonly string[]).includes(v ?? '')) return v as AthleteId;
     }
   } catch { /* no window or storage, as in tests */ }
   return ATHLETES[0];

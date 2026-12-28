@@ -4,7 +4,6 @@
  * changes its card flips by itself, top leaf over bottom, like a club scoreboard.
  */
 import * as THREE from 'three';
-import { Figure } from './figure';
 import { DISPLAY, FAR_END, brandTexture, canvas, hex, tex } from './textures';
 
 const INK = 0x3b2f4a, CREAM = 0xfffaf5, PEACH = 0xffb3a7, LAVENDER = 0xb8a4f0;
@@ -91,8 +90,7 @@ export class ScoreTable {
   group = new THREE.Group();
   private you = new FlipCard(PEACH);
   private them = new FlipCard(LAVENDER);
-  private ref: Figure;
-  /** Where the realistic referee sits, low enough that the cloth hides the legs. */
+  /** Where the referee, who comes with the crowd, sits, low enough that the cloth hides the legs. */
   static readonly SEAT = { x: 0, y: -0.27, z: Z - 0.42 };
 
   constructor() {
@@ -108,15 +106,8 @@ export class ScoreTable {
     table.position.y = 0.34;
     const pad = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.02, 0.24), new THREE.MeshLambertMaterial({ color: PEACH }));
     pad.position.set(0.5, 0.69, 0.04); pad.rotation.y = 0.2;
-    this.ref = new Figure({ shirt: 0x1b2340, shorts: 0x1b2340, skin: 0xc68a63, hair: 0x2a1d14, shoes: 0x111111, trim: PEACH });
-    this.ref.sit();
-    this.ref.root.position.set(0, -0.22, -0.42); this.ref.root.rotation.y = Math.PI;
-    this.ref.root.scale.setScalar(0.86);
-    g.add(this.you.group, this.them.group, table, pad, this.ref.root);
+    g.add(this.you.group, this.them.group, table, pad);
   }
-
-  /** The realistic crowd brings its own referee. */
-  set cartoon(on: boolean) { this.ref.root.visible = on; }
 
   update(score: { p: number; a: number }, dt: number) {
     this.you.show(score.p, dt);

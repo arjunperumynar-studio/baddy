@@ -1,15 +1,32 @@
 /**
- * A realistic player: a skinned model with its own animation clips (public/models/<name>.glb).
+ * A player: a skinned model with its own animation clips (public/models/<name>.glb).
  * Clips are placed by hand each frame so a stroke's contact lands on the moment of the hit, then the
  * racket arm is bent the last bit so the strings meet the shuttle where the match says they did.
- * Loaded only when a realistic player is chosen on the Character page.
+ * Downloaded when first needed: for a match, or on the Character page.
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import type { Avatar, Pose } from './figure';
+import type { ShotKey } from '../sim/shots';
+import type { SwingKind } from '../sim/game';
 import { STROKES, strokeAt, type Stroke } from './strokes';
 import type { AthleteId } from './style';
 import { Motion } from './motion';
+
+export interface Pose {
+  x: number; z: number; vx: number; vz: number;
+  swingT: number; swingShot: ShotKey | null; jumpT: number;
+  kind?: SwingKind;
+  /** Contact point in the body's frame: x to its right, y up, z forward. */
+  contact?: { x: number; y: number; z: number };
+  diveT?: number;
+  downUntil?: number;
+  /** The stroke coming up, so the racket can take its backswing in time. */
+  prepT?: number;
+  prepKind?: SwingKind;
+  prepContact?: { x: number; y: number; z: number };
+  /** When the other side last hit: a small split-step hop. */
+  splitT?: number;
+}
 
 /** The models are life-size; a little larger reads better from the match camera. */
 const SCALE = 1.1;
@@ -51,9 +68,11 @@ export async function loadAthlete(id: AthleteId, small: boolean): Promise<Athlet
   return new Athlete(gltf.scene, gltf.animations);
 }
 
-export class Athlete implements Avatar {
+export class Athlete {
   root = new THREE.Group();
+  /** Set while this player holds the shuttle to serve. */
   holding = false;
+  /** World point the free hand points at (a high shuttle coming in), or null. */
   track: THREE.Vector3 | null = null;
   private model = new THREE.Group();
   private mixer: THREE.AnimationMixer;
@@ -81,6 +100,7 @@ export class Athlete implements Avatar {
   private sweet = new THREE.Vector3();
   /** Where each stroke's own contact is, in the body's frame. */
   private natural = new Map<Stroke, THREE.Vector3>();
+  /** The blob under their feet. */
   readonly shadow: THREE.Mesh;
   private a = new THREE.Vector3();
   private b = new THREE.Vector3();
