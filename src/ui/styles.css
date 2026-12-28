@@ -213,9 +213,16 @@ body.lefty #power { right: auto; left: max(16px, env(safe-area-inset-left)); }
 .page[hidden] { display: none; }
 @keyframes pageIn { from { opacity: 0; transform: translateX(24px); } }
 .page-in { max-width: 520px; margin: 0 auto; display: grid; gap: 14px;
-  padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(max(16px, env(safe-area-inset-bottom)) + 8px) max(16px, env(safe-area-inset-left)); }
-.topbar { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; margin: 0 -8px; }
-.topbar h2 { margin: 0; text-align: center; font-size: 24px; }
+  padding: 18px max(16px, env(safe-area-inset-right)) calc(max(16px, env(safe-area-inset-bottom)) + 8px) max(16px, env(safe-area-inset-left)); }
+/* A skirt of feathers hangs over the top of each page and stays put as the page scrolls under its tips.
+   --bar is its height; the pictures are drawn by scripts/feather-skirt.py, with 8px of shadow under the tips. */
+.page { --bar: calc(max(10px, env(safe-area-inset-top)) + 76px); --skirt: url(/img/skirt-lavender.webp); }
+#match { --skirt: url(/img/skirt-mint.webp); } #player { --skirt: url(/img/skirt-cream.webp); } #profile, #shots { --skirt: url(/img/skirt-peach.webp); }
+.topbar { position: sticky; top: 0; z-index: 3; height: var(--bar); display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; pointer-events: none;
+  padding: max(10px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 20px max(8px, env(safe-area-inset-left)); }
+.topbar::before { content: ''; position: absolute; z-index: -1; inset: 0 0 -8px; background: var(--skirt) 50% 100% / 246px 210px repeat-x; }
+.topbar h2 { margin: 0; text-align: center; font-size: 36px; line-height: 1; }
+.topbar .icon-btn { pointer-events: auto; }
 .icon-btn { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; padding: 0; border: 0; background: none; color: var(--ink); }
 .icon-btn:active { background: #3b2f4a14; }
 .page h3 { margin: 6px 0 -4px; font: 400 20px/1.1 var(--display); }
@@ -246,8 +253,8 @@ body.lefty #power { right: auto; left: max(16px, env(safe-area-inset-left)); }
 /* The profile page: the shuttle on lavender, the facts below it on cream. */
 #profile, #shots { background: var(--cream); backdrop-filter: none; -webkit-backdrop-filter: none; }
 #profile .page-in { max-width: none; grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0 0 calc(max(16px, env(safe-area-inset-bottom)) + 12px); }
-.hero { background: #e6defb; border-radius: 0 0 32px 32px; padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
-.style { margin-top: 10px; text-align: center; }
+.hero { background: #e6defb; border-radius: 0 0 32px 32px; margin-top: -40px; padding: 58px max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
+.style { text-align: center; }
 .style h3 { margin: 0; font-size: 42px; }
 .style p { max-width: 270px; min-height: 2.9em; margin: 6px auto 0; font-size: 15px; text-wrap: balance; }
 .shuttle { --stage: min(330px, 82vw); position: relative; width: min(100%, 520px); height: calc(var(--stage) + 40px); margin: 8px auto 0; }
@@ -304,7 +311,7 @@ body.lefty #power { right: auto; left: max(16px, env(safe-area-inset-left)); }
 .one-facts { display: grid; gap: 20px; margin-top: 6px; }
 /* The player page: a see-through page over the character's stage, with their story and stats at the foot. */
 #player { background: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
-#player .page-in { height: 100%; grid-template-rows: auto minmax(0, 1fr) auto minmax(0, .55fr); gap: 8px; }
+#player .page-in { height: calc(100% - var(--bar)); grid-template-rows: minmax(0, 1fr) auto minmax(0, .55fr); gap: 8px; }
 /* Its height sets how big the character is drawn. */
 .stand { position: relative; align-self: end; height: min(100%, 31dvh); display: flex; align-items: center; justify-content: space-between; margin: 0 -8px; }
 .stand .icon-btn { color: #3b2f4a99; }
@@ -331,20 +338,20 @@ body.lefty #power { right: auto; left: max(16px, env(safe-area-inset-left)); }
   .start { min-height: 56px; font-size: 23px; } .round { width: 54px; height: 54px; }
   .card img { width: 44px; height: 44px; }
   .page-in { max-width: 760px; }
-  #player .page-in { grid-template-columns: 1.1fr 1fr; grid-template-rows: auto minmax(0, 1fr); }
-  #player .topbar { grid-column: 1 / -1; }
+  #player .page-in { grid-template-columns: 1.1fr 1fr; grid-template-rows: minmax(0, 1fr); }
+  .page { --bar: calc(max(4px, env(safe-area-inset-top)) + 56px); }
+  .topbar { padding-top: max(4px, env(safe-area-inset-top)); padding-bottom: 12px; } .topbar h2 { font-size: 28px; }
   .stand { align-self: center; height: 48dvh; }
   .bio { align-content: center; gap: 14px; }
   /* Held sideways, the picture stays on the left and the facts scroll on the right. */
   #profile .page-in, #shots .page-in { max-width: none; grid-template-columns: 1fr 1fr; align-items: start; }
-  .hero { position: sticky; top: 0; height: 100dvh; border-radius: 0 32px 32px 0; overflow: hidden; }
-  .style { margin-top: 0; } .style h3 { font-size: 30px; } .style p { max-width: none; min-height: 0; font-size: 14px; }
-  .shuttle { --stage: calc(100dvh - 128px); height: var(--stage); margin-top: 0; }
+  .hero { position: sticky; top: calc(var(--bar) - 40px); height: calc(100dvh - var(--bar) + 40px); border-radius: 0 0 32px; overflow: hidden; }
+  .style h3 { font-size: 30px; } .style p { max-width: none; min-height: 0; font-size: 14px; }
+  .shuttle { --stage: calc(100dvh - var(--bar) - 92px); height: var(--stage); margin-top: 0; }
   .soft { bottom: 12px; } #fanLabels span { font-size: 10.5px; }
   .facts, #profile.new .facts { margin: 0; padding-block: 20px; padding-left: 20px; align-content: start; }
   #profile .page-in { padding-bottom: 0; }
-  #shots .topbar { grid-column: 1 / -1; }
-  #shots .map { grid-row: 2 / span 2; } #court { max-height: calc(100dvh - 130px); }
+  #shots .map { grid-row: 1 / span 2; } #court { max-height: calc(100dvh - 130px); }
 }
 @media (prefers-reduced-motion: reduce) { .page, #fanLabels { animation: none; } }
 
