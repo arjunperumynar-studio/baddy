@@ -39,7 +39,7 @@ describe('stroke clips', () => {
   });
 });
 
-describe('realistic cast', () => {
+describe('cast', () => {
   it('gives all four players in a doubles match a different character', () => {
     for (const you of ATHLETES) {
       const cast = castFor(you);

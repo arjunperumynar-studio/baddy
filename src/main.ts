@@ -11,7 +11,7 @@ import { Opening, revealHome } from './ui/splash';
 import { closeProfile, openProfile, openShots } from './ui/profile';
 import { Tally, addMatch, loadRecord, saveRecord, summary } from './ui/record';
 import type { Stage } from './render/stage';
-import { CAST_KEY, FLOOR, FLOOR_KEY, HOME_KEY, PLAYER_KEY, STYLE, STYLE_KEY, VENUE, VENUES, VENUE_KEY, readAthlete, readCast, readHome, type Cast, type HomeStyle, type PlayerLook } from './render/style';
+import { FLOOR, FLOOR_KEY, HOME_KEY, PLAYER_KEY, STYLE, STYLE_KEY, VENUE, VENUES, VENUE_KEY, readAthlete, readHome, type HomeStyle, type AthleteId } from './render/style';
 import { CHARACTERS, STAT_BARS, VENUE_NAMES, character, lineup, playerPicture, statBar, venuePicture } from './ui/roster';
 
 // Changing the venue or art style reloads the page; the opening doesn't play again for that.
@@ -85,28 +85,10 @@ function applySettings() {
 }
 applySettings();
 
-/** Your player's look. The model can fail to download (first use offline): then the cartoon stays. */
-let cast: Cast = readCast(), athlete = readAthlete();
-let player: PlayerLook = cast === 'cartoon' ? 'cartoon' : athlete;
-let playing: PlayerLook | null = null;
-function applyPlayer() {
-  if (playing === player) return;
-  const look = playing = player;
-  scene.setPlayer(look).catch((e) => {
-    console.warn('Player model failed to load', e);
-    if (playing !== look) return;
-    playing = 'cartoon';
-    if (!stage) { player = 'cartoon'; syncSeg(); }
-  });
-}
-
-/** Swaps everyone between the 3D models and the cartoons. Your 3D pick is kept for coming back to. */
-function setCast(to: Cast) {
-  cast = to;
-  player = cast === 'cartoon' ? 'cartoon' : athlete;
-  try { localStorage.setItem(CAST_KEY, cast); } catch { /* no storage */ }
-  applyPlayer();
-}
+let player = readAthlete();
+/** Gets everyone the next match needs on court. Asking again is free once they are there, and retries whoever failed. */
+const seatPlayers = () => scene.setPlayer(player, settings.format === 'doubles');
+const applyPlayer = () => { seatPlayers().catch((e) => console.warn('A player model failed to load', e)); };
 
 // ------------------------------------------------------------------ home
 let home: HomeStyle = readHome(), scroller: HomeScroller | null = null, shuttleHome: ShuttleHome | null = null;
@@ -139,8 +121,8 @@ setHome(home);
 scene.setLighting('soft');
 function syncSeg() {
   for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
-    const k = seg.dataset.key as keyof AppSettings | 'look' | 'floor' | 'cast' | 'home';
-    const cur = k === 'look' ? STYLE : k === 'floor' ? FLOOR : k === 'cast' ? cast : k === 'home' ? home : String(settings[k]);
+    const k = seg.dataset.key as keyof AppSettings | 'look' | 'floor' | 'home';
+    const cur = k === 'look' ? STYLE : k === 'floor' ? FLOOR : k === 'home' ? home : String(settings[k]);
     for (const b of seg.querySelectorAll<HTMLButtonElement>('button')) b.classList.toggle('on', cur === b.dataset.v);
   }
   for (const sw of document.querySelectorAll<HTMLElement>('[role=switch]')) sw.setAttribute('aria-checked', String(settings[sw.dataset.key as Switch]));
@@ -169,12 +151,11 @@ for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
     if (k === 'points') settings.points = v === '21' ? 21 : v === '15' ? 15 : 11;
     if (k === 'difficulty') settings.difficulty = v as Settings['difficulty'];
     if (k === 'lefty') settings.lefty = v === 'true';
-    if (k === 'format') { settings.format = v === 'doubles' ? 'doubles' : 'singles'; if (state === 'menu') game = attract(); }
+    if (k === 'format') { settings.format = v === 'doubles' ? 'doubles' : 'singles'; if (state === 'menu') game = attract(); applyPlayer(); }
     if (k === 'sensitivity') { const n = Number(v); if (isSensitivity(n)) settings.sensitivity = n; }
     // The art style and court are feature flags read at start-up, so switching one reloads with the new look.
     if (k === 'look') { if (v !== STYLE) restartWith(STYLE_KEY, v, 'settings'); return; }
     if (k === 'floor') { if (v !== FLOOR) restartWith(FLOOR_KEY, v, 'settings'); return; }
-    if (k === 'cast') setCast(v === 'cartoon' ? 'cartoon' : '3d');
     if (k === 'home') { setHome(v === 'court' ? 'court' : 'shuttle'); try { localStorage.setItem(HOME_KEY, home); } catch { /* no storage */ } }
     if (k === 'zoom') settings.zoom = v === 'reset' ? DEFAULT_ZOOM : cleanZoom(settings.zoom + Number(v) * ZOOM_STEP);
     applySettings();
@@ -221,9 +202,7 @@ if (!opening) applyPlayer();
 
 // The Character page: the character stands on a stage of their own, and a swipe brings on the next one.
 let stage: Stage | null = null;
-/** Who can be swiped through: the 3D models. The cartoon stands alone when it is chosen in Settings. */
-const LINE = CHARACTERS.filter((c) => c.id !== 'cartoon');
-$('dots').replaceChildren(...LINE.map(() => document.createElement('i')));
+$('dots').replaceChildren(...CHARACTERS.map(() => document.createElement('i')));
 function writeBio(way: number) {
   const me = character(player), bio = $('bio');
   $('heroName').textContent = me.name;
@@ -236,16 +215,14 @@ function writeBio(way: number) {
     box.append(dt, dd);
     return box;
   }));
-  [...$('dots').children].forEach((d, i) => d.classList.toggle('on', LINE[i] === me));
-  for (const id of ['prevPlayer', 'nextPlayer', 'dots']) $(id).style.visibility = cast === 'cartoon' ? 'hidden' : '';
+  [...$('dots').children].forEach((d, i) => d.classList.toggle('on', CHARACTERS[i] === me));
   // On a wide screen people cross behind the words, so those wait for them to pass.
   if (way && !calm.matches) bio.animate([{ opacity: 0, transform: `translateX(${-way * 28}px)` }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'ease-out', fill: 'backwards', delay: W > H ? 520 : 0 });
 }
 function openStage() {
   $('playerNote').textContent = '';
   writeBio(0);
-  // Who to fall back on if a download fails. The cartoon needs none.
-  standing = 'cartoon';
+  standing = null;
   stage = scene.openStage(() => $('stand').getBoundingClientRect(), character(player).tint);
   bringOn(player, 0);
 }
@@ -255,14 +232,14 @@ function closeStage() {
   applyPlayer();
 }
 /** Neighbours are fetched once someone is standing there, so the next swipe has them ready. */
-const beside = (id: PlayerLook, step: number) => {
-  const at = LINE.indexOf(character(id));
-  // The cartoon stood in for a model that couldn't be downloaded: carry on from either end.
-  return LINE[at < 0 ? (step > 0 ? 0 : LINE.length - 1) : (at + step + LINE.length) % LINE.length]!.id;
+const beside = (id: AthleteId, step: number) => {
+  const at = CHARACTERS.indexOf(character(id));
+  return CHARACTERS[(at + step + CHARACTERS.length) % CHARACTERS.length]!.id;
 };
 const WAITING = 'On their way';
-let standing: PlayerLook = 'cartoon';
-function bringOn(id: PlayerLook, way: -1 | 0 | 1) {
+/** Who to go back to if the next download fails. */
+let standing: AthleteId | null = null;
+function bringOn(id: AthleteId, way: -1 | 0 | 1) {
   const on = stage!;
   const slow = window.setTimeout(() => { if (stage === on && player === id) $('playerNote').textContent = WAITING; }, 500);
   on.still = calm.matches;
@@ -270,27 +247,24 @@ function bringOn(id: PlayerLook, way: -1 | 0 | 1) {
     if (stage !== on || player !== id) return;
     standing = id;
     if ($('playerNote').textContent === WAITING) $('playerNote').textContent = '';
-    window.setTimeout(() => { if (stage === on && cast === '3d') for (const s of [1, -1]) on.load(beside(id, s)).catch(() => {}); }, way ? 900 : 100);
+    window.setTimeout(() => { if (stage === on) for (const s of [1, -1]) on.load(beside(id, s)).catch(() => {}); }, way ? 900 : 100);
   }, (e) => {
     console.warn('Player model failed to load', e);
     if (stage !== on || player !== id) return;
-    choose(standing, 0);
+    if (standing) choose(standing, 0);
     $('playerNote').textContent = `Couldn't load ${character(id).name}. Check your connection and try again.`;
   }).finally(() => clearTimeout(slow));
 }
-function choose(id: PlayerLook, way: -1 | 0 | 1) {
+function choose(id: AthleteId, way: -1 | 0 | 1) {
   if (!stage) return;
   $('playerNote').textContent = '';
   bringOn(id, way);
   player = id;
-  if (id !== 'cartoon') {
-    athlete = id;
-    try { localStorage.setItem(PLAYER_KEY, id); } catch { /* no storage */ }
-  }
+  try { localStorage.setItem(PLAYER_KEY, id); } catch { /* no storage */ }
   writeBio(way); syncSeg();
 }
 /** Swiping left walks everyone left, and the next one comes on from the right. */
-const nextPlayer = (step: 1 | -1) => cast === '3d' && choose(beside(player, step), step === 1 ? -1 : 1);
+const nextPlayer = (step: 1 | -1) => choose(beside(player, step), step === 1 ? -1 : 1);
 $('prevPlayer').onclick = () => nextPlayer(-1);
 $('nextPlayer').onclick = () => nextPlayer(1);
 window.addEventListener('keydown', (e) => { if (stage && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) nextPlayer(e.key === 'ArrowRight' ? 1 : -1); });
@@ -309,7 +283,10 @@ window.addEventListener('keydown', (e) => { if (stage && (e.key === 'ArrowLeft' 
 }
 
 const show = (id: string, on: boolean) => { $(id).hidden = !on; };
+function waiting(text: string) { $('waiting').textContent = text; show('waiting', !!text); }
 function panels(which: string | null) {
+  asked++;
+  waiting('');
   for (const id of ['menu', 'profile', 'shots', 'player', 'match', 'settings', 'how', 'paused', 'result']) show(id, id === which);
   if (which === 'how' && state === 'menu') show('menu', true);
   show('hud', state === 'play');
@@ -327,8 +304,19 @@ function panels(which: string | null) {
 let record = loadRecord();
 let tally = new Tally(0);
 
-function startMatch() {
+/** Counts the calls to startMatch and to panels, so a match that was waiting doesn't start once you have moved on. */
+let asked = 0;
+/** Starts a match once its players are on court: at once, unless they are still downloading. */
+async function startMatch() {
   unlockAudio();
+  const mine = ++asked;
+  const slow = window.setTimeout(() => { if (mine === asked) waiting('Players on their way'); }, 300);
+  try { await seatPlayers(); } catch (e) {
+    console.warn('A player model failed to load', e);
+    if (mine === asked) waiting("Couldn't load the players. Check your connection and try again.");
+    return;
+  } finally { clearTimeout(slow); }
+  if (mine !== asked) return;
   game = new Game({ ...settings, profiles: lineup(player, settings.format === 'doubles') });
   tally = new Tally(game.you);
   state = 'play';

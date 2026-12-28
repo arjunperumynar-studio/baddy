@@ -4,17 +4,14 @@ import { speed, type V3 } from '../sim/physics';
 import { REACH, type Game } from '../sim/game';
 
 import { Arena, makeNet } from './arena';
-import { Figure, type Avatar, type Look } from './figure';
 import { featherTexture } from './textures';
 import type { Athlete } from './athlete';
 import { Stage, type Region } from './stage';
 import type { ShuttleHome } from './shuttleHome';
-import { castFor, polished, type AthleteId, type PlayerLook } from './style';
+import { castFor, type AthleteId } from './style';
 
-// Sorbet: peach is you, lavender the opponent, mint means in, coral means out.
-const PEACH = 0xff9f90, LAV = 0xa58ee8, MINT = 0x3fbf8f, CORAL = 0xe8735f, INK = 0x3b2f4a, GOLD = 0xffcf6e;
-
-const YOU: [Look, number] = [{ shirt: PEACH, shorts: INK, skin: 0xe8b48f, hair: 0x2a1d14, shoes: 0xffffff, trim: 0xfffaf5, band: 0xfffaf5, eye: 0x8a5a3c, grip: 0xb8a4f0, accent: 0xb8a4f0 }, 0x8f76de];
+// Sorbet: mint means in, coral means out.
+const MINT = 0x3fbf8f, CORAL = 0xe8735f, INK = 0x3b2f4a, GOLD = 0xffcf6e;
 
 export class Scene {
   renderer: THREE.WebGLRenderer;
@@ -26,20 +23,13 @@ export class Scene {
   portrait = false;
   /** Debug: fixed camera position and look-at point, for close-ups in tests. */
   debugCam: { pos: [number, number, number]; look: [number, number, number] } | null = null;
-  /**
-   * One figure per player slot, team p first. Partners wear their side's kit with their own skin
-   * and hair, so the four read as two pairs. Slots a match doesn't use are hidden.
-   */
-  private figs: Avatar[] = [
-    new Figure(...YOU),
-    new Figure({ shirt: PEACH, shorts: INK, skin: 0x8d5a3b, hair: 0x5a3420, shoes: 0xffffff, trim: 0xfffaf5, eye: 0x5a3a2a, grip: 0xb8a4f0, accent: 0xb8a4f0 }, 0x8f76de),
-    new Figure({ shirt: LAV, shorts: INK, skin: 0xa86f4c, hair: 0x111111, shoes: polished ? INK : 0xffffff, trim: 0xfffaf5, eye: 0x6a4fb0, grip: 0xffb3a7, accent: 0xffb3a7 }, CORAL),
-    new Figure({ shirt: LAV, shorts: INK, skin: 0xf0c8a0, hair: 0x8a5a2b, shoes: polished ? INK : 0xffffff, trim: 0xfffaf5, eye: 0x4f7fb0, grip: 0xffb3a7, accent: 0xffb3a7 }, CORAL),
-  ];
-  private cartoons = [...this.figs];
-  /** The realistic player asked for in each figure's place, or null for the cartoon. */
-  private wanted: (AthleteId | null)[] = [null, null, null, null];
-  private player: PlayerLook = 'cartoon';
+  /** One player per slot, team p first: you, partner, opponent, second opponent. Empty until downloaded; slots a match doesn't use are hidden. */
+  private figs: (Athlete | null)[] = [null, null, null, null];
+  /** Who was asked for in each place, and their arrival. */
+  private wanted: ({ id: AthleteId; here: Promise<void> } | null)[] = [null, null, null, null];
+  private player: AthleteId | null = null;
+  /** The shuttle and its marks, hidden while there is nobody to play it. */
+  private play = new THREE.Group();
   /** Drawn instead of the match while the Character page is open. */
   private stage: Stage | null = null;
   /** Drawn instead of the match while the home screen is the scrolling one. */
@@ -72,7 +62,6 @@ export class Scene {
     this.scene.background = new THREE.Color(this.arena.sky);
     this.scene.fog = new THREE.Fog(this.arena.sky, ...this.arena.fog);
     this.scene.add(this.arena.group, makeNet(0, 0));
-    this.scene.add(...this.figs.map((f) => f.root));
 
     // Shuttle: cork and a feathered skirt, built along +y so it can point along its flight.
     const cork = new THREE.Mesh(new THREE.SphereGeometry(0.034, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), new THREE.MeshLambertMaterial({ color: 0xf5efe0 }));
@@ -82,7 +71,6 @@ export class Scene {
     skirt.position.y = -0.06;
     this.shuttle.add(cork, band, skirt);
     this.shuttle.scale.setScalar(1.7);
-    this.scene.add(this.shuttle);
 
     // Depth cues: a crisp shadow straight below, a faint drop line down to it, and the trail.
     this.shadow = flat(new THREE.CircleGeometry(0.1, 20), INK, 0.55);
@@ -102,7 +90,8 @@ export class Scene {
     this.serveMark.position.y = 0.011;
     // Not tone mapped, so the gold stays bright on the mint mat.
     for (const m of this.serveMark.children) ((m as THREE.Mesh).material as THREE.MeshBasicMaterial).toneMapped = false;
-    this.scene.add(this.serveMark, this.shadow, this.drop, this.trail, this.aimMark, this.landMark, this.reach);
+    this.scene.add(this.play);
+    this.play.add(this.shuttle, this.serveMark, this.shadow, this.drop, this.trail, this.aimMark, this.landMark, this.reach);
   }
 
   resize(w: number, h: number) {
@@ -123,55 +112,56 @@ export class Scene {
   }
 
   /**
-   * Sets who you play as, and with it the look of everyone else. Realistic models are downloaded
-   * the first time they are needed; the cartoons play on until each is ready. Rejects if your own
-   * player can't be loaded, and puts the cartoons back.
+   * Sets who you play as, and with it everyone else, and downloads whoever the match needs. Resolves
+   * once they are all on court; rejects if one can't be, and can then be asked again.
    */
-  async setPlayer(look: PlayerLook) {
-    this.player = look;
-    if (look === 'cartoon') {
-      this.arena.setRealistic(false).catch(() => {});
-      for (let i = 0; i < 4; i++) void this.cast(i, null);
-      return;
-    }
-    // Drop partners from the last choice; they are asked for again when a doubles match is drawn.
-    for (const i of [1, 3]) void this.cast(i, null);
-    const crew = castFor(look);
+  async setPlayer(id: AthleteId, doubles: boolean) {
+    if (this.player !== id) for (const i of [1, 3]) this.clear(i);
+    this.player = id;
+    this.arena.bringPeople().catch((e) => console.warn('The crowd failed to load', e));
+    const crew = castFor(id);
     // Yours first, so the player you picked doesn't wait behind the rest.
-    try { await this.cast(0, crew[0]); } catch (e) {
-      if (this.player === look) await this.setPlayer('cartoon');
-      throw e;
-    }
-    if (this.player !== look) return;
-    const extra = (p: Promise<void>) => p.catch((e) => console.warn('Part of the realistic look failed to load', e));
-    await Promise.all([extra(this.cast(2, crew[2])), extra(this.arena.setRealistic(true))]);
+    await this.cast(0, crew[0]);
+    if (this.player === id) await Promise.all((doubles ? [1, 2, 3] : [2]).map((i) => this.cast(i, crew[i]!)));
   }
 
-  /** Puts a realistic player (or the cartoon, for null) in one figure's place. */
-  private async cast(i: number, id: AthleteId | null) {
-    if (this.wanted[i] === id) return;
-    this.wanted[i] = id;
-    let next = this.cartoons[i]!;
-    if (id) {
-      const { loadAthlete } = await import('./athlete');
-      const athlete: Athlete = await loadAthlete(id, i !== 0);
-      if (this.wanted[i] !== id) { athlete.dispose(); return; }
-      next = athlete;
-    }
-    const old = this.figs[i]!;
-    if (old === next) return;
+  /** Puts a player in one place. Whoever stood there stays until the new one is ready. */
+  private cast(i: number, id: AthleteId) {
+    const was = this.wanted[i];
+    if (was?.id === id) return was.here;
+    const want = { id, here: Promise.resolve() };
+    this.wanted[i] = want;
+    want.here = (async () => {
+      try {
+        const { loadAthlete } = await import('./athlete');
+        const athlete = await loadAthlete(id, i !== 0);
+        if (this.wanted[i] !== want) { athlete.dispose(); return; }
+        this.leave(i);
+        this.figs[i] = athlete;
+        this.scene.add(athlete.root);
+        this.cold = true;
+      } catch (e) {
+        if (this.wanted[i] === want) this.wanted[i] = null;
+        throw e;
+      }
+    })();
+    return want.here;
+  }
+
+  private clear(i: number) { this.wanted[i] = null; this.leave(i); }
+
+  private leave(i: number) {
+    const old = this.figs[i];
+    if (!old) return;
     this.scene.remove(old.root);
-    if (old !== this.cartoons[i]) (old as Athlete).dispose();
-    this.figs[i] = next;
-    this.scene.add(next.root);
-    this.cold = true;
+    old.dispose();
+    this.figs[i] = null;
   }
 
   /** Clears the canvas for the Character page, whose characters are its own copies. */
   openStage(region: () => Region, tint: string) {
     this.closeStage();
     this.stage = new Stage(async (id) => {
-      if (id === 'cartoon') return new Figure(...YOU);
       const { loadAthlete } = await import('./athlete');
       return loadAthlete(id, true);
     }, region, tint);
@@ -224,18 +214,16 @@ export class Scene {
     // Figures follow slots by team: the near pair uses the first two, the far pair the last two.
     const figFor = (slot: number) => {
       const pl = g.players[slot]!, mates = g.teammates(pl.team);
-      return this.figs[(pl.team === 'p' ? 0 : 2) + mates.indexOf(pl)]!;
+      return this.figs[(pl.team === 'p' ? 0 : 2) + mates.indexOf(pl)] ?? null;
     };
     // A high shuttle coming in: the receiver's free hand points at it.
     const tracking = (side: 'p' | 'a', b: { x: number; z: number }) => sh.live && sh.lastHitter !== side && sh.p.y > 1.7
       && Math.hypot(sh.p.x - b.x, sh.p.z - b.z) < 4.5 && Math.sign(sh.p.z || 1) === (side === 'p' ? 1 : -1) ? this.tmp.set(sh.p.x, sh.p.y, sh.p.z) : null;
-    if (g.format === 'doubles' && this.player !== 'cartoon' && this.wanted[0]) {
-      const crew = castFor(this.player);
-      for (const i of [1, 3]) if (!this.wanted[i]) this.cast(i, crew[i]!).catch((e) => console.warn('Player model failed to load', e));
-    }
-    for (const f of this.figs) f.root.visible = false;
+    for (const f of this.figs) if (f) f.root.visible = false;
+    this.play.visible = g.players.every((pl) => figFor(pl.slot));
     for (const pl of g.players) {
       const f = figFor(pl.slot);
+      if (!f) continue;
       f.root.visible = true;
       f.holding = sh.held && g.serverSlot === pl.slot;
       f.track = tracking(pl.team, pl.body);
@@ -247,7 +235,7 @@ export class Scene {
     this.shuttle.position.set(s.x, s.y, s.z);
     if (sh.held) {
       // Before the serve the server holds it in the free hand, cork down.
-      figFor(g.serverSlot).handWorld(this.shuttle.position);
+      figFor(g.serverSlot)?.handWorld(this.shuttle.position);
       this.shuttle.position.y -= 0.06;
       this.shuttle.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0));
     }

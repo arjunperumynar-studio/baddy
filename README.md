@@ -26,17 +26,15 @@ Same setup as Crates and Tilecraft (Vite, `base: './'`, the build-time service w
 | `src/sim/profile.ts` | Player profiles: stats (power, speed, stamina) and equipped gear, combined by `effectiveStats` |
 | `src/render/scene.ts` | Renders a match: camera (follows the shuttle a little, zoom from Settings, landscape or portrait framing), shuttle with tumble on mishits, ribbon trail coloured by pace, and depth cues: shadow, drop line, expected-landing ring (lime in, coral out) and the reach ring |
 | `src/render/venues.ts`, `src/render/venueTextures.ts` | The four other venues (Glasshouse, Lantern night, Rooftop, Seaside pavilion) and their canvas textures: skies, tiles, decks, pavers, sand, sea, glass, leaves, awnings, facades |
-| `src/render/fans.ts` | The polished crowd: instanced chibi fans with knit tops, faces, six hair styles, props (fan flags, foam fingers, balloons, signs) and cheering arms |
-| `src/render/arena.ts` | The venue: a warehouse tournament hall with a show court, practice courts with players drilling, stands with an instanced crowd that cheers long rallies, ad boards, umpire's chair, trusses and lights |
+| `src/render/arena.ts` | The venue: a warehouse tournament hall with a show court, practice courts, stands with a crowd that cheers long rallies, ad boards, umpire's chair, trusses and lights |
 | `src/render/scoreTable.ts` | The scorer's table at the far end: a seated referee between two flip-card stands that show the score, each flipping by itself when a point is won |
-| `src/render/figure.ts` | Chibi players: the racket is aimed at the real contact point and turned through an overhead, forehand, backhand, underarm or diving stroke |
 | `src/render/stage.ts` | The Character page's scene: the chosen character, and the walk off and on when it changes |
 | `src/render/feather.ts`, `src/render/shuttle.glb` | The parts both 3D shuttles are built from (feather, quill, thread, cork, band), with their materials and the dye that climbs a feather. Rebuild the model with `scripts/shuttle.py` in Blender |
 | `src/render/shuttleHome.ts` | The scrolling home's 3D shuttle: a pose and a dyed feather for each option, and the spring that follows the scroll |
-| `src/render/athlete.ts`, `src/render/strokes.ts` | The realistic players (Character page: Tour pro, Smasher, Operator, Sprinter, Wall or Ace; Characters in Settings switches everyone to the cartoons). Picking one casts the others as partner and opponents. Each is a skinned model in `public/models/` with a clip for each stroke. `strokes.ts` lines each clip's contact up with the hit, and the racket arm is bent to meet the shuttle. Not downloaded while Characters is Cartoon |
+| `src/render/athlete.ts`, `src/render/strokes.ts` | The players (Character page: Tour pro, Smasher, Operator, Sprinter, Wall or Ace). Picking one casts the others as partner and opponents. Each is a skinned model in `public/models/` with a clip for each stroke. `strokes.ts` lines each clip's contact up with the hit, and the racket arm is bent to meet the shuttle. |
 | `src/render/motion.ts` | How a player is really moving, for the legs and the lean, so nobody runs on the spot |
-| `src/render/people.ts` | The realistic crowd and umpire, shown with the realistic players: eight low-poly people as instanced meshes, with arms raised in the vertex shader |
-| `src/render/textures.ts` | Court mats, concrete, maple planks, cladding, windows, boards, feathers, kit cloth, strings and net mesh, drawn on canvases at start-up. The Textured court (Court in Settings, or `?floor=plain` for the older one) lays shading baked in Blender over them: `public/court/`, made by `scripts/court.py` |
+| `src/render/people.ts` | The crowd, umpire and referee: eight low-poly people as instanced meshes, with arms raised in the vertex shader |
+| `src/render/textures.ts` | Court mats, concrete, maple planks, cladding, windows, boards, feathers and net mesh, drawn on canvases at start-up. The Textured court (Court in Settings, or `?floor=plain` for the older one) lays shading baked in Blender over them: `public/court/`, made by `scripts/court.py` |
 | `src/render/style.ts` | The art-style feature flag: Polished (default) or Classic; also the venue and player choices |
 | `src/ui/input.ts` | Split-screen touch: floating joystick, double-tap dash, swipe capture. WASD or arrows on a keyboard |
 | `src/ui/roster.ts` | The characters (summary, stats) and venues offered on the Character and Format pages; prices would go here |
@@ -118,9 +116,9 @@ character standing on a stage of their own (`src/render/stage.ts`, drawn on the 
 chevrons or the arrow keys walk them off and the next one on, using the `Idle` and `Walk` clips in each model. Format has mode, opponent,
 points and venue. Settings is one page: Controls and Display. A
 character's summary, backdrop and stats live in `src/ui/roster.ts`. Stats are real multipliers for the match (`lineup()` gives every
-player in it their character's), each set adds up to 3, and the cartoon is even at 1. Any element
+player in it their character's), each set adds up to 3. Any element
 with `data-go="page"` opens that page, so a new one (a shop, say) needs a section, a card and its id in `panels()`.
-Changing the venue or art style reloads and comes back to the same page. In the polished look the players' parts have rounded rims and thin, soft plum outlines. Tips show in a floating card at the bottom during play, and How to
+Changing the venue or art style reloads and comes back to the same page. Tips show in a floating card at the bottom during play, and How to
 play opens as a bottom sheet from the pause menu. Stamina is an arc beside your player (`drawStamina` in `src/main.ts`), gold when
 low; it is never drawn for the CPU, who tires, slows and recovers by the same rules. Zoom is a percentage in Settings (tap the number to reset to 100%); there is no pinch or wheel zoom.
 Return to centre (off by default) walks the player back to base after their shot; off, they only move when told
@@ -133,16 +131,15 @@ and the dead zone are the same at every level (`readStick` in `src/ui/input.ts`)
 Early swings get 1.5 times the window of late ones (`EARLY` in `src/sim/game.ts`).
 Venue (Settings) picks the hall, Glasshouse, Lanterns, Rooftop or Seaside; like Look it is read at start-up
 (`?venue=` or `localStorage` `shuttl.venue`, in `src/render/style.ts`) and reloads the page. Court lighting is always Soft (a lower renderer exposure); the Normal and Bright options were removed. Players point their free hand at a high shuttle coming to them and through overheads and smashes,
-for balance (`track` in `src/render/figure.ts`).
+for balance (`track` in `src/render/athlete.ts`).
 
-Characters (3D by default, Cartoon) is a feature flag kept in `localStorage` as `shuttl.cast` (`readCast` in
-`src/render/style.ts`); `?player=cartoon` or `?player=smasher` overrides it. The cartoons play on until the 3D models have downloaded.
+The player is kept in `localStorage` as `shuttl.player` (`readAthlete` in `src/render/style.ts`); `?player=smasher` overrides it.
+A match starts once its players have downloaded (`startMatch` in `src/main.ts`): a line over the menu says so if that takes a moment,
+or if it fails. The service worker keeps downloaded models across app updates, so they are fetched again only when a model changes.
 
 Look (Polished by default, Classic) is a feature flag for the art style, kept in `localStorage` as `shuttl.look`
-and overridable with `?look=classic` or `?look=polished` in the URL; switching it reloads the page. Polished adds ink
-outlines, mesh and ribbed kit with piping and the fan mark, coloured irises with two highlights, lashes and brows,
-headband, wristbands, socks, cream soles, grip tape and string beds, plus worn court lines, mat grain and seams, a
-maple floor and a mesh net with post caps. Classic is the earlier flat look. Mocks:
+and overridable with `?look=classic` or `?look=polished` in the URL; switching it reloads the page. Polished adds
+worn court lines, mat grain and seams, a maple floor and a mesh net with post caps. Classic is the earlier flat look. Mocks:
 https://claude.ai/artifact/FPh6obEfSc7Xcypt4JhZQA
 
 Art direction, brand and homepage designs: https://claude.ai/artifact/CkpJ47HDm556WYRrnL2i7X

@@ -214,48 +214,6 @@ export function grain(g: CanvasRenderingContext2D, w: number, h: number, n: numb
   }
 }
 
-/**
- * Polished kit, wrapped round a cylinder (u = 0 is the back, 0.5 the front, 0.25 and 0.75 the
- * sides): mesh dots or ribbing, side piping, and on shirts two buttons and the fan mark on the chest.
- */
-export function kitTexture(base: number, trim: number, opts: { rib?: boolean; piping?: boolean; chest?: boolean } = {}) {
-  const w = 256, h = 128;
-  const { c, g } = canvas(w, h);
-  g.fillStyle = hex(base); g.fillRect(0, 0, w, h);
-  if (opts.rib) {
-    g.fillStyle = 'rgba(59,47,74,0.09)';
-    for (let x = 0; x < w; x += 4) g.fillRect(x, 0, 2, h);
-  } else {
-    g.fillStyle = 'rgba(59,47,74,0.11)';
-    for (let y = 2; y < h; y += 5) for (let x = (y % 10) / 2; x < w; x += 5) g.fillRect(x, y, 1.6, 1.6);
-  }
-  grain(g, w, h, 2500, 0.06);
-  if (opts.piping) {
-    g.fillStyle = hex(trim);
-    for (const u of [0.25, 0.75]) g.fillRect(u * w - 4, 0, 8, h);
-  }
-  if (opts.chest) {
-    g.fillStyle = '#fffaf5'; g.strokeStyle = '#3b2f4a'; g.lineWidth = 1;
-    for (const y of [16, 30]) { g.beginPath(); g.arc(w * 0.5, y, 2.6, 0, Math.PI * 2); g.fill(); g.stroke(); }
-    drawMark(g, w * 0.58, 34, 22, '#fffaf5', hex(trim), hex(base));
-    // A small mark between the shoulders on the back too.
-    drawMark(g, w * 0.02, 30, 26, '#fffaf5', hex(trim), hex(base));
-    drawMark(g, w * 1.02, 30, 26, '#fffaf5', hex(trim), hex(base));
-  }
-  return tex(c);
-}
-
-/** A racket's string bed: a pale grid on clear. */
-export function stringTexture() {
-  const { c, g } = canvas(64, 64);
-  g.strokeStyle = 'rgba(255,250,245,0.85)'; g.lineWidth = 1.4;
-  g.beginPath();
-  for (let i = 2; i < 64; i += 6) { g.moveTo(i, 0); g.lineTo(i, 64); g.moveTo(0, i); g.lineTo(64, i); }
-  g.stroke();
-  return tex(c);
-}
-
-/** Maple boards for the hall floor: warm planks with staggered joints and grain. */
 export function plankTexture() {
   const { c, g } = canvas(512, 512);
   const tones = ['#f3cfa8', '#ecc296', '#f1c8a0', '#e8bd90', '#efc59b'];
