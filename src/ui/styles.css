@@ -474,18 +474,18 @@ body.lefty #power { right: auto; left: max(16px, env(safe-area-inset-left)); }
 #splash { position: fixed; inset: 0; z-index: 50; background: #3b2f4a; touch-action: none; }
 .reopening #splash { display: none; }
 html.opening { background: #3b2f4a; }
-/* The same size and place as the icon on Android's launch screen (LAUNCH_ICON in splash.ts): centred. */
-.sp-lift { position: absolute; left: calc(50% - 136.5px); top: calc(50% - 136.5px); width: 273px; height: 273px; will-change: transform; animation: sp-lift .7s .25s cubic-bezier(.3,0,.2,1) forwards; }
+/* The same size and place as the icon on Android's launch screen (LAUNCH_ICON in splash.ts): centred. It stays put
+   and the name only fades in below it, so a stutter while the 3D loads has no movement to turn into a jump. */
+.sp-stage { position: absolute; left: calc(50% - 136.5px); top: calc(50% - 136.5px); width: 273px; height: 273px; }
 .sp-mark { display: block; width: 273px; height: 273px; overflow: visible; transform-origin: 45.3125% 53.125%; will-change: transform, opacity; }
 .sp-mark path { fill: #fff5ee; }
 .sp-mark line { stroke: #3b2f4a; stroke-linecap: round; }
 .sp-mark circle { fill: #ffb3a7; }
 .sp-fan { transform-origin: 0 12px; }
 .sp-word { position: absolute; top: 236px; left: 0; right: 0; text-align: center; font: 400 47px/1 var(--display); color: #fff5ee; letter-spacing: .01em;
-  opacity: 0; will-change: transform, opacity; animation: sp-rise .55s .4s cubic-bezier(.2,.7,.3,1) forwards; }
-@keyframes sp-lift { to { transform: translateY(-30px); } }
-@keyframes sp-rise { from { transform: translateY(18px); } to { opacity: 1; transform: none; } }
+  opacity: 0; will-change: opacity; animation: sp-word .55s .3s ease-out forwards; }
+@keyframes sp-word { to { opacity: 1; } }
 /* Home's words and buttons come in as the shuttle settles. */
 #menu { transition: opacity .5s ease-out, translate .6s cubic-bezier(.2,.8,.3,1); }
 .opening #menu { opacity: 0; translate: 0 26px; }
-@media (prefers-reduced-motion: reduce) { .sp-lift { animation: none; } .sp-word { animation-duration: .01s; } #menu { transition: none; } .opening #menu { translate: none; } }
+@media (prefers-reduced-motion: reduce) { .sp-word { animation-duration: .01s; } #menu { transition: none; } .opening #menu { translate: none; } }
