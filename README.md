@@ -40,6 +40,7 @@ Same setup as Crates and Tilecraft (Vite, `base: './'`, the build-time service w
 | `src/ui/roster.ts` | The characters (summary, stats) and venues offered on the Character and Format pages; prices would go here |
 | `src/ui/home.ts` | The scrolling home: `HOME_OPTIONS`, the words, the dots and arrow, and the hint that there is more below |
 | `src/ui/record.ts` | Your record: `Tally` follows a match through its events and `addMatch` adds it when it finishes (a match you quit doesn't count). Running totals, the last ten results and where the last 40 of each shot went, kept in localStorage (`shuttl.record.v1`). Also the play styles |
+| `src/ui/help.ts`, `src/ui/helpClips.ts` | How to play: a sheet of cards over home or the pause menu, closed by a swipe down. The clips (`public/help`) were filmed from the game; `helpClips.ts` holds where the shuttle and players are in each frame, so the thumb, ring and labels can be drawn on top. Re-film both together |
 | `src/ui/profile.ts`, `src/render/shuttle.ts` | The Profile page: a 3D shuttle whose 16 feathers are dyed by how often you play each shot. Drag to spin it, or open it out flat into the fan. A shot opens the Shots page, with where it lands |
 | `src/ui/audio.ts` | Synthesised sounds: racket hits are short knocks that get crisper with better timing (`strikeSound`, `hitPitch`), shoes, landing, applause; and the haptic buzz |
 | `src/ui/zoom.ts` | The Zoom setting: 60% to 160%, 100% by default |
