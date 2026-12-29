@@ -518,8 +518,8 @@ function footwork(dt: number) {
 // ------------------------------------------------------------------ power and timing readout
 let readT = 0;
 const TIMING: Record<SwingRead['timing'], [string, string]> = {
-  perfect: ['Perfect', 'perfect'], good: ['Good', 'good'], early: ['Early: wobbly', 'warn'],
-  late: ['Late: wobbly', 'warn'], mishit: ['Mishit', 'bad'], miss: ['Missed', 'bad'],
+  perfect: ['Perfect', 'perfect'], good: ['Good', 'good'], early: ['Too early', 'warn'],
+  late: ['Too late', 'warn'], mishit: ['Mishit', 'bad'], miss: ['Missed', 'bad'],
 };
 function setPower(shot: string, power: number, label: string, tone: string, dt: number | null) {
   const el = $('power');
