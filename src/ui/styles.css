@@ -8,11 +8,13 @@
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--cream); color: var(--ink);
   font: 16px/1.45 var(--text); -webkit-user-select: none; user-select: none;
-  -webkit-touch-callout: none; overscroll-behavior: none; }
+  -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
 canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 #fx { pointer-events: none; }
 #touch { position: fixed; inset: 0; touch-action: none; }
 button { font: inherit; color: inherit; cursor: pointer; }
+/* A tapped button's words, moved by ui/tap.ts in place of the browser's highlight. */
+.tap { display: inline-block; }
 
 #hud { position: fixed; inset: 0; pointer-events: none; }
 #hud > * { position: absolute; }
