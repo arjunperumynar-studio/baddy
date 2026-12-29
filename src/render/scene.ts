@@ -9,9 +9,10 @@ import type { Athlete } from './athlete';
 import { Stage, type Region } from './stage';
 import type { ShuttleHome } from './shuttleHome';
 import { castFor, type AthleteId } from './style';
+import type { Outfit } from './outfit';
 
 // Sorbet: mint means in, coral means out.
-const MINT = 0x3fbf8f, CORAL = 0xe8735f, INK = 0x3b2f4a, GOLD = 0xffcf6e;
+const MINT = 0x3fbf8f, CORAL = 0xe8735f, INK = 0x3b2f4a, GOLD = 0xffcf6e, CORK = 0xf5efe0;
 
 export class Scene {
   renderer: THREE.WebGLRenderer;
@@ -36,6 +37,10 @@ export class Scene {
   home: ShuttleHome | null = null;
   /** The match hasn't been drawn with its current cast, so its shaders and textures aren't on the graphics chip yet. */
   private cold = true;
+  /** What your own player wears from the shop. */
+  private outfit: Outfit = {};
+  private feathers: THREE.MeshLambertMaterial;
+  private corkMat: THREE.MeshLambertMaterial;
   private shuttle = new THREE.Group();
   private tmp = new THREE.Vector3();
   private shadow: THREE.Mesh;
@@ -64,10 +69,12 @@ export class Scene {
     this.scene.add(this.arena.group, makeNet(0, 0));
 
     // Shuttle: cork and a feathered skirt, built along +y so it can point along its flight.
-    const cork = new THREE.Mesh(new THREE.SphereGeometry(0.034, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), new THREE.MeshLambertMaterial({ color: 0xf5efe0 }));
+    this.corkMat = new THREE.MeshLambertMaterial({ color: CORK });
+    this.feathers = new THREE.MeshLambertMaterial({ map: featherTexture(), side: THREE.DoubleSide, transparent: true, opacity: 0.96 });
+    const cork = new THREE.Mesh(new THREE.SphereGeometry(0.034, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), this.corkMat);
     const band = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.03, 0.02, 14), new THREE.MeshLambertMaterial({ color: CORAL }));
     band.position.y = -0.012;
-    const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.065, 0.085, 16, 1, true), new THREE.MeshLambertMaterial({ map: featherTexture(), side: THREE.DoubleSide, transparent: true, opacity: 0.96 }));
+    const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.065, 0.085, 16, 1, true), this.feathers);
     skirt.position.y = -0.06;
     this.shuttle.add(cork, band, skirt);
     this.shuttle.scale.setScalar(1.7);
@@ -137,6 +144,7 @@ export class Scene {
         const athlete = await loadAthlete(id, i !== 0);
         if (this.wanted[i] !== want) { athlete.dispose(); return; }
         this.leave(i);
+        if (i === 0) athlete.wear(this.outfit);
         this.figs[i] = athlete;
         this.scene.add(athlete.root);
         this.cold = true;
@@ -146,6 +154,15 @@ export class Scene {
       }
     })();
     return want.here;
+  }
+
+  /** Your gear from the shop: what your player wears, and the shuttle's colours (null for plain white feathers). */
+  wear(outfit: Outfit, shuttle: readonly [string, string] | null) {
+    this.outfit = outfit;
+    this.figs[0]?.wear(outfit);
+    this.feathers.color.set(shuttle?.[0] ?? 0xffffff);
+    this.corkMat.color.set(shuttle?.[1] ?? CORK);
+    this.cold = true;
   }
 
   private clear(i: number) { this.wanted[i] = null; this.leave(i); }
@@ -163,7 +180,9 @@ export class Scene {
     this.closeStage();
     this.stage = new Stage(async (id) => {
       const { loadAthlete } = await import('./athlete');
-      return loadAthlete(id, true);
+      const athlete = await loadAthlete(id, true);
+      athlete.wear(this.outfit);
+      return athlete;
     }, region, tint);
     return this.stage;
   }

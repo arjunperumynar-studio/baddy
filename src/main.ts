@@ -12,8 +12,10 @@ import { TAP_LEAD, tapped, watchTaps } from './ui/tap';
 import { Opening, revealHome } from './ui/splash';
 import { closeProfile, openProfile, openShots } from './ui/profile';
 import { Tally, addMatch, loadRecord, saveRecord, summary } from './ui/record';
+import { earnings, gearFor, item, loadLocker, outfitFor, saveLocker, type Locker } from './ui/shop';
+import { ShopPage } from './ui/shopPage';
 import type { Stage } from './render/stage';
-import { FLOOR, FLOOR_KEY, HOME_KEY, PLAYER_KEY, SOUNDS_KEY, STYLE, STYLE_KEY, VENUE, VENUES, VENUE_KEY, readAthlete, readHome, readSounds, type HomeStyle, type AthleteId } from './render/style';
+import { FLOOR, FLOOR_KEY, HOME_KEY, PLAYER_KEY, SHOP, SHOP_KEY, SOUNDS_KEY, STYLE, STYLE_KEY, VENUE, VENUES, VENUE_KEY, readAthlete, readHome, readSounds, type HomeStyle, type AthleteId } from './render/style';
 import { CHARACTERS, STAT_BARS, VENUE_NAMES, character, lineup, playerPicture, statBar, venuePicture } from './ui/roster';
 
 // Changing the venue or art style reloads the page; the opening doesn't play again for that.
@@ -98,6 +100,19 @@ let player = readAthlete();
 const seatPlayers = () => scene.setPlayer(player, settings.format === 'doubles');
 const applyPlayer = () => { seatPlayers().catch((e) => console.warn('A player model failed to load', e)); };
 
+// ------------------------------------------------------------------ shop
+let locker: Locker = loadLocker();
+/** Puts what you wear on your player and on the shuttle. */
+function wearGear() { if (SHOP) scene.wear(outfitFor(locker.worn), item('shuttle', locker.worn.shuttle).shuttle ?? null); }
+wearGear();
+const shop = SHOP ? new ShopPage({
+  locker: () => locker,
+  save: (l) => { locker = l; saveLocker(l); wearGear(); syncSeg(); },
+  still: () => calm.matches,
+  tap: (bought) => { wakeAudio(); if (bought) sfx.tap(); else sfx.tick(); buzz(bought ? 20 : 5); },
+}) : null;
+$('homeShop').hidden = !SHOP;
+
 // ------------------------------------------------------------------ home
 let sounds = readSounds();
 let home: HomeStyle = readHome(), scroller: HomeScroller | null = null, shuttleHome: ShuttleHome | null = null;
@@ -131,8 +146,8 @@ setHome(home);
 scene.setLighting('soft');
 function syncSeg() {
   for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
-    const k = seg.dataset.key as keyof AppSettings | 'look' | 'floor' | 'home' | 'sounds';
-    const cur = k === 'look' ? STYLE : k === 'floor' ? FLOOR : k === 'home' ? home : k === 'sounds' ? sounds : String(settings[k]);
+    const k = seg.dataset.key as keyof AppSettings | 'look' | 'floor' | 'home' | 'sounds' | 'shop';
+    const cur = k === 'look' ? STYLE : k === 'floor' ? FLOOR : k === 'home' ? home : k === 'sounds' ? sounds : k === 'shop' ? (SHOP ? 'on' : 'off') : String(settings[k]);
     for (const b of seg.querySelectorAll<HTMLButtonElement>('button')) b.classList.toggle('on', cur === b.dataset.v);
   }
   for (const sw of document.querySelectorAll<HTMLElement>('[role=switch]')) sw.setAttribute('aria-checked', String(settings[sw.dataset.key as Switch]));
@@ -146,6 +161,7 @@ function syncSeg() {
   scroller?.note('player', character(player).name);
   scroller?.note('play', `${VENUE_NAMES[VENUE]}, ${settings.difficulty} opponent${settings.format === 'doubles' ? 's' : ''}`);
   scroller?.note('settings', 'Controls and display');
+  if (SHOP) { scroller?.note('shop', `${locker.coins} coins`); $('homeCoins').textContent = `${locker.coins} coins`; }
   $('zoomPct').textContent = `${settings.zoom}%`;
   $<HTMLButtonElement>('zoomOut').disabled = settings.zoom <= ZOOM_MIN;
   $<HTMLButtonElement>('zoomIn').disabled = settings.zoom >= ZOOM_MAX;
@@ -167,6 +183,7 @@ for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
     // The art style and court are feature flags read at start-up, so switching one reloads with the new look.
     if (k === 'look') { if (v !== STYLE) restartWith(STYLE_KEY, v, 'settings'); return; }
     if (k === 'floor') { if (v !== FLOOR) restartWith(FLOOR_KEY, v, 'settings'); return; }
+    if (k === 'shop') { if ((v === 'on') !== SHOP) restartWith(SHOP_KEY, v, 'settings'); return; }
     if (k === 'home') { setHome(v === 'court' ? 'court' : 'shuttle'); try { localStorage.setItem(HOME_KEY, home); } catch { /* no storage */ } }
     if (k === 'sounds') {
       sounds = v === 'classic' ? 'classic' : 'court';
@@ -306,7 +323,7 @@ function waiting(text: string) { $('waiting').textContent = text; show('waiting'
 function panels(which: string | null) {
   asked++;
   waiting('');
-  for (const id of ['menu', 'profile', 'shots', 'player', 'match', 'settings', 'how', 'paused', 'result']) show(id, id === which);
+  for (const id of ['menu', 'profile', 'shots', 'player', 'shop', 'match', 'settings', 'how', 'paused', 'result']) show(id, id === which);
   // Help is a sheet over the page it was opened from.
   if (which === 'how') show(state === 'paused' ? 'paused' : 'menu', true);
   show('hud', state === 'play');
@@ -316,6 +333,8 @@ function panels(which: string | null) {
   if (which === 'paused') openPause();
   if (which === 'menu' && home === 'shuttle') { scroller?.note('profile', summary(record).style?.name ?? 'Your games and shots'); scroller?.back(); }
   if (which === 'player') openStage(); else if (stage) closeStage();
+  shop?.close();
+  if (which === 'shop') shop?.open(player);
   closeProfile();
   if (which === 'profile') openProfile(record, () => calm.matches);
   if (which === 'shots') openShots(record);
@@ -324,6 +343,8 @@ function panels(which: string | null) {
 /** Your games so far, and the one being played: it joins them when it is finished. */
 let record = loadRecord();
 let tally = new Tally(0);
+/** Coins from the match just finished. */
+let earned = 0;
 
 /** Counts the calls to startMatch and to panels, so a match that was waiting doesn't start once you have moved on. */
 let asked = 0;
@@ -338,7 +359,8 @@ async function startMatch() {
     return;
   } finally { clearTimeout(slow); }
   if (mine !== asked) return;
-  game = new Game({ ...settings, profiles: lineup(player, settings.format === 'doubles') });
+  game = new Game({ ...settings, profiles: lineup(player, settings.format === 'doubles', SHOP ? gearFor(locker.worn) : {}) });
+  earned = 0;
   tally = new Tally(game.you);
   state = 'play';
   setHold(0);
@@ -517,6 +539,7 @@ function handleEvents() {
       case 'over':
         record = addMatch(record, tally, game.score.p, game.score.a);
         saveRecord(record);
+        if (SHOP) { earned = earnings(game.score.p, e.winner === 'p', settings.difficulty); locker = { ...locker, coins: locker.coins + earned }; saveLocker(locker); syncSeg(); }
         sfx.over(e.winner === 'p');
         setTimeout((over: Game) => { if (game === over) results(e.winner === 'p'); }, 900, game);
         break;
@@ -584,7 +607,7 @@ function setPower(shot: string, power: number, label: string, tone: string, dt: 
   const m = $('twMark');
   if (dt === null) m.style.opacity = '0';
   else {
-    const w = game.level.window;
+    const w = game.lateWindow;
     m.style.opacity = '1';
     m.style.left = `${50 + Math.max(-1.15, Math.min(1.15, dt / (dt < 0 ? game.earlyWindow() : w))) * 40}%`;
   }
@@ -623,6 +646,8 @@ function results(won: boolean) {
     d.append(b, k);
     return d;
   }));
+  show('resCoins', earned > 0);
+  $('resCoins').textContent = `You earned ${earned} coins`;
   panels('result');
 }
 
@@ -658,11 +683,10 @@ function drawOverlay(w: number, h: number) {
   // Timing ring around the incoming shuttle: closes on the ideal moment.
   if (g.ideal && g.sh.live && g.sh.lastHitter === 'a') {
     const tt = g.ideal.t - g.t;
-    if (tt < 0.9 && tt > -g.level.window) {
+    if (tt < 0.9 && tt > -g.lateWindow) {
       const s = scene.toScreen(g.sh.p, w, h);
       const r = 18 + Math.max(0, tt) * 120;
-      const low = g.stamina < TIRED ? 0.8 : 1;
-      const inWin = tt <= g.earlyWindow() && -tt <= g.level.window * low, perfect = Math.abs(tt) <= g.level.perfect * low;
+      const inWin = tt <= g.earlyWindow() && -tt <= g.lateWindow, perfect = Math.abs(tt) <= g.perfectWindow;
       ctx.lineWidth = 4;
       ctx.strokeStyle = perfect ? '#f0a92e' : inWin ? '#2fae7f' : '#3b2f4acc';
       ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, Math.PI * 2); ctx.stroke();
@@ -752,7 +776,7 @@ function frame(now: number) {
   if (state === 'play') hud();
   const preview = state === 'play' && draft ? game.previewTarget(draft) : null;
   livePower();
-  scene.render(game, preview, dt, { attract: state === 'menu', markers: state === 'play' });
+  if (!shop?.shown) scene.render(game, preview, dt, { attract: state === 'menu', markers: state === 'play' });
   drawOverlay(W, H);
   requestAnimationFrame(frame);
 }
