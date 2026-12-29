@@ -44,9 +44,10 @@ RING_FOR = [0.9, 1.0, 1.1, 1.0, 0.8, 0.6]  # Seconds for each band to die away.
 # longer, but never long enough to be a note, or it is a plucked guitar.
 DAMP = [0.006, 0.010, 0.026, 0.026, 0.016, 0.010]
 # Each stroke's own colour on top of the crack, and where its strings sing, Hz.
+# The powerful strokes sing highest.
 COLOUR = {
-    'smash': ([0, 0, 0, 0, 0, 0], 1500), 'clear': ([0, 0, 0, -2, -3, -4], 1400), 'lift': ([1, 1, 0, -4, -6, -7], 1250),
-    'drive': ([-4, -2, 0, 0, 0, -1], 1600), 'drop': ([0, 0, -1, -5, -8, -10], 1150), 'net': ([0, 0, -2, -6, -9, -11], 1150), 'serve': ([0, 0, -1, -4, -6, -8], 1200),
+    'smash': ([-5, -7, -4, 1, 3, 2], 2350), 'clear': ([-4, -5, -2, 0, 1, 0], 2050), 'lift': ([1, 1, 0, -4, -6, -7], 1250),
+    'drive': ([-6, -6, -3, 1, 2, 1], 2250), 'drop': ([0, 0, -1, -5, -8, -10], 1150), 'net': ([0, 0, -2, -6, -9, -11], 1150), 'serve': ([0, 0, -1, -4, -6, -8], 1200),
     'mishit': ([6, 5, 0, -3, -5, -6], 950),
 }
 SQUEAKS = [(8.25, 8.34), (9.29, 9.38), (15.57, 15.64), (27.27, 27.48), (34.26, 34.34), (38.0, 38.09)]
@@ -135,7 +136,7 @@ def pitch(x):
 def crack(x, kind):
     """The recorded hit tuned up to tight strings, with its thud damped, and its bands moved towards the crack."""
     colour, sings = COLOUR[kind]
-    faster = np.clip(sings / pitch(x), 1, 1.8)
+    faster = np.clip(sings / pitch(x), 1, 2.6)
     x = np.interp(np.arange(0, len(x) - 1, faster), np.arange(len(x)), x)
     t = np.maximum(0, np.arange(len(x)) / RATE - 0.006)
     x = sum(b * np.exp(-t / damp) for b, damp in zip(split(x), DAMP))[:int(0.16 * RATE)]

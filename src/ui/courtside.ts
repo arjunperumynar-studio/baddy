@@ -125,8 +125,8 @@ export class Courtside {
   /** False if the stroke hasn't arrived yet, so the caller can use the simpler sound. `far` is the other side of the net. */
   hit(shot: ShotKey, strike: Strike, mine: boolean, far: boolean, x: number, shots: number): boolean {
     const kind = strokeFor(shot), smash = kind === 'smash', loud = LOUD[kind] * (mine ? 1 : far ? 0.5 : 0.65);
-    // Off-time hits are slacker strings: a little lower, but as alive as the rest.
-    const loose = mine && touchFor(strike) === 'loose', rate = between(0.97, 1.03) * (loose ? 0.9 : 1);
+    // Off-time hits are slacker strings, a little lower; a Perfect one is the tightest.
+    const rate = between(0.97, 1.03) * (mine ? { loose: 0.9, clean: 1, perfect: 1.06 }[touchFor(strike)] : 1);
     // Only your own shots carry a timing to hear.
     const played = mine && strike.mishit ? this.play('mishit', 0.5, { x, rate }) : this.play(kind, loud, { x, rate, touch: mine ? touchFor(strike) : 'clean' });
     if (!played) return false;
