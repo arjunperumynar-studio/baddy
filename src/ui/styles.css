@@ -470,6 +470,9 @@ body.lefty #power { right: auto; left: max(16px, env(safe-area-inset-left)); }
 }
 @media (prefers-reduced-motion: reduce) { .page, #fanLabels { animation: none; } }
 
+/* Covers the screen while home changes to a page or a match (fade.ts). It also takes any taps meanwhile. */
+#fade { position: fixed; inset: 0; z-index: 40; opacity: 0; touch-action: none; }
+
 /* ---------------------------------------------------------------- opening sequence */
 #splash { position: fixed; inset: 0; z-index: 50; background: #3b2f4a; touch-action: none; }
 .reopening #splash { display: none; }

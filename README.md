@@ -48,6 +48,7 @@ Same setup as Crates and Tilecraft (Vite, `base: './'`, the build-time service w
 | `src/ui/audio.ts` | Every sound goes through `sfx`. Holds the Classic set (`strikeSound`, `hitPitch`: knocks that get crisper with better timing), the output with its echo and limiter, and the haptic buzz |
 | `src/ui/courtside.ts`, `src/ui/clips.ts`, `public/sounds/` | The Courtside set (Sounds in Settings, on by default): real recordings (all CC0, see `public/sounds/CREDITS.md`) for each stroke, footsteps, the net, a crowd that hushes as a rally grows and shouts in no language at all, and a bed for each venue. `scripts/cut-sounds.py` cuts the clips from their recordings and writes `clips.ts`. Until a clip has loaded, its Classic version plays |
 | `src/ui/zoom.ts` | The Zoom setting: 60% to 160%, 100% by default |
+| `src/ui/tap.ts`, `src/ui/fade.ts` | What a tapped button does, and the fade that follows from home into a page or a match, through the colour of the option you chose. Help slides up instead. With reduced motion there is no fade |
 | `src/main.ts` | Menus, HUD, the timing ring, the power and timing readout, game loop and service worker registration |
 
 ## Players, doubles and PvP
