@@ -175,7 +175,7 @@ body.lefty #power { right: auto; left: max(16px, env(safe-area-inset-left)); }
 #menu[data-home=court] .home-shuttle, #menu[data-home=shuttle] :is(.home, .me) { display: none; }
 #menu[data-home=shuttle] { background: none; }
 /* --at is where the chosen word sits, --row the height of one option, --floor where the shuttle's part of the screen ends. */
-.home-shuttle { container-type: size; --at: 71.5cqh; --floor: calc(62cqh - 52px); --row: 116px; position: absolute; inset: 0; }
+.home-shuttle { container-type: size; --at: 75cqh; --floor: calc(62cqh - 52px); --row: 116px; position: absolute; inset: 0; }
 /* The shuttle is drawn on the canvas behind, inside this box. */
 .home-spot { position: absolute; top: calc(max(14px, env(safe-area-inset-top)) + 40px); bottom: calc(100cqh - var(--floor)); left: max(22px, env(safe-area-inset-left)); right: max(22px, env(safe-area-inset-right)); pointer-events: none; }
 .home-list { position: absolute; inset: 0; display: flex; flex-direction: column; overflow-y: scroll; scroll-snap-type: y mandatory; scroll-padding-top: calc(var(--at) - var(--row) / 2); overscroll-behavior: contain; scrollbar-width: none; touch-action: pan-y; }
@@ -198,10 +198,10 @@ body.lefty #power { right: auto; left: max(16px, env(safe-area-inset-left)); }
 @keyframes bob { 0%, 100% { transform: translateY(-3px); } 50% { transform: translateY(4px); } }
 #menu[data-home=shuttle] .round { position: absolute; top: max(14px, env(safe-area-inset-top)); width: 48px; height: 48px; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
 .home-shuttle .help { left: max(14px, env(safe-area-inset-left)); }
-@media (max-height: 620px) { .home-shuttle { --at: 69cqh; --row: 96px; } .home-list b { font-size: 52px; line-height: 58px; } }
+@media (max-height: 620px) { .home-shuttle { --at: 72.5cqh; --row: 96px; } .home-list b { font-size: 52px; line-height: 58px; } }
 /* Sideways, the shuttle stands on the left and the words on the right. */
 @media (orientation: landscape) {
-  .home-shuttle { --at: 48cqh; }
+  .home-shuttle { --at: 52cqh; }
   .home-spot { top: 24px; bottom: 24px; right: 52%; left: max(48px, env(safe-area-inset-left)); }
   .home-list button { left: 52%; right: 6%; }
   .home-next { left: calc(73% - 28px); }

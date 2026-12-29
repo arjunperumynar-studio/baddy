@@ -17,20 +17,19 @@ describe('scrolling home', () => {
     expect(landing(0.2, -20, 4)).toBe(0);
     expect(landing(4, 20, 4)).toBe(4);
   });
-  it('stacks further options lower, smaller and fainter, and shows three', () => {
-    for (let d = 1; d <= 4; d++) {
-      const [a, b] = [below(d - 1), below(d)];
-      expect(b[0]).toBeGreaterThan(a[0]); expect(b[1]).toBeLessThan(a[1]); expect(b[2]).toBeLessThan(a[2]);
+  it('shows two options on each side, further ones further away, smaller and fainter', () => {
+    for (const side of [below, above]) {
+      expect(side(0)).toEqual([0, 1, 1]);
+      for (let d = 1; d <= 3; d++) {
+        const [a, b] = [side(d - 1), side(d)];
+        expect(Math.abs(b[0])).toBeGreaterThan(Math.abs(a[0])); expect(b[1]).toBeLessThan(a[1]); expect(b[2]).toBeLessThan(a[2]);
+      }
+      expect(side(2)[2]).toBeGreaterThan(0.3);
+      expect(side(3)[2]).toBe(0);
+      expect(side(4)).toEqual(side(3));
     }
-    expect(below(3)[2]).toBeGreaterThan(0);
-    expect(below(4)[2]).toBe(0);
-  });
-  it('lifts a passed option gradually, gone by the time the next has taken its place', () => {
-    expect(above(0)).toEqual([-0, 1, 1]);
-    expect(above(0.5)[2]).toBeGreaterThan(0.3);
-    expect(above(1)[2]).toBe(0);
-    expect(above(2)).toEqual(above(1));
-    expect(above(0.6)[0]).toBeLessThan(above(0.3)[0]);
+    expect(below(1)[0]).toBeGreaterThan(0);
+    expect(above(1)[0]).toBeLessThan(0);
   });
   it('hints by lifting less than half an option, and comes back to rest', () => {
     expect(hintLift(1)).toBe(0);
