@@ -4,8 +4,8 @@ import { CORK, FOLDS, PIVOT, SKIRT, SORBET } from './logo';
 /**
  * The opening, one movement from the tap on the app icon to home. An installed app on Android first shows
  * its own launch screen: the icon on the manifest's background colour. So the page starts as that exact
- * picture, the finished mark on ink, drawn by the HTML itself before any script runs. "shuttl" rises under
- * it (plain CSS, so it stays smooth while the 3D loads). Then the mark folds its fan, springs up and turns
+ * picture, the finished mark on ink, drawn by the HTML itself before any script runs. "shuttl" fades in
+ * below it while it holds still (the 3D is loading, and a stutter must not make it jump). Then the mark folds its fan, springs up and turns
  * into home's 3D shuttle in mid-flight, as the ink warms to home's colour.
  */
 
@@ -20,7 +20,7 @@ const n = (v: number) => v.toFixed(1);
 /** The opening's first picture, put into index.html when the page is built. */
 export function splashHtml(): string {
   const line = (x1: number, y1: number, x2: number, y2: number, width: number) => `<line x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}" stroke-width="${width}"/>`;
-  return `<div class="sp-lift"><svg class="sp-mark" viewBox="0 0 512 512"><g transform="translate(${MARK.x} ${MARK.y}) scale(${MARK.scale}) rotate(${MARK.lean})">`
+  return `<div class="sp-stage"><svg class="sp-mark" viewBox="0 0 512 512"><g transform="translate(${MARK.x} ${MARK.y}) scale(${MARK.scale}) rotate(${MARK.lean})">`
     + `<g class="sp-fan"><path d="${SKIRT}"/>${FOLDS.map(([x, y]) => line(0, PIVOT, x, y, 2)).join('')}${line(-12, 12.5, 12, 12.5, 3)}</g>`
     + `<circle cx="${CORK.cx}" cy="${CORK.cy}" r="${CORK.r}"/></g></svg><div class="sp-word"><span>shuttl</span></div></div>`;
 }
@@ -47,7 +47,7 @@ export function flight(t: number) {
   };
 }
 
-/** Seconds to read the word once it has risen, the longest wait for the 3D shuttle, and a plain fade. */
+/** Seconds to read the word once it has faded in, the longest wait for the 3D shuttle, and a plain fade. */
 const READ = 0.2, PATIENCE = 5, FADE = 0.45;
 
 export class Opening {

@@ -102,7 +102,7 @@ sets how far the table, boards and stands sit behind the court.
 ## Homepage and help
 
 The app opens as one movement on Sorbet ink (`src/ui/splash.ts`). It starts as the exact picture of Android's launch screen (the finished
-mark, same size and place, on the manifest's `background_color`), which `vite.config.ts` writes into the HTML. "shuttl" rises, then the
+mark, same size and place, on the manifest's `background_color`), which `vite.config.ts` writes into the HTML. "shuttl" fades in below it while it holds still, then the
 mark folds its fan and flies up, becoming home's 3D shuttle on the way while the ink warms to peach. It waits on the still mark until the 3D is
 ready. A tap hurries it; reduced-motion users get a fade. If the icon changes, change the mark in `splash.ts` to match.
 
