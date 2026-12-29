@@ -15,6 +15,7 @@ describe('courtside sounds', () => {
       expect(LOOPS[`place-${venue}`]).toBeGreaterThan(5);
       // Three takes of every stroke, loaded before the crowd.
       for (const shot of Object.keys(SHOTS) as ShotKey[]) for (let i = 0; i < 3; i++) expect(need).toContain(`${strokeFor(shot)}-${i}`);
+      expect(need.indexOf('ring-0')).toBeLessThan(need.indexOf('murmur'));
       expect(need.indexOf('smash-0')).toBeLessThan(need.indexOf('murmur'));
     }
   });

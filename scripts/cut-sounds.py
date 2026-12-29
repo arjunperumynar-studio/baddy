@@ -33,6 +33,17 @@ HITS = {
     'drop': [(499399, 3.13), (499399, 2.02), (379325, 0.28)], 'net': [(499399, 5.59), (499399, 0.86), (499399, 4.43)],
     'serve': [(418533, 0.69), (497962, 7.69), (497962, 12.20)],
 }
+# How a hard hit sounds from beside the court in a steel hall, measured by band: a crack that is over in a few
+# hundredths of a second, then the hall ringing. Levels are dB: the first 10 ms, then the ring 60-200 ms later.
+BANDS = [(150, 400), (400, 900), (900, 1800), (1800, 3500), (3500, 7000), (7000, 14000)]
+CRACK = np.array([-10, -1, -1, -4, -7, -8])
+RING = np.array([-17, -12, -12, -15, -17, -20])
+RING_FOR = [1.5, 1.5, 1.4, 1.2, 0.9, 0.7]  # Seconds for each band to die away.
+# Each stroke's own colour on top of the crack, and how fast it is damped, in seconds.
+COLOUR = {
+    'smash': ([0, 0, 0, 0, 0, 0], 0.014), 'clear': ([0, 0, 0, -2, -3, -4], 0.018), 'lift': ([1, 1, 0, -4, -6, -7], 0.02),
+    'drive': ([-4, -2, 0, 0, 0, -1], 0.012), 'drop': ([0, 0, -1, -5, -8, -10], 0.022), 'net': ([0, 0, -2, -6, -9, -11], 0.022), 'serve': ([0, 0, -1, -4, -6, -8], 0.02),
+}
 SQUEAKS = [(8.25, 8.34), (9.29, 9.38), (15.57, 15.64), (27.27, 27.48), (34.26, 34.34), (38.0, 38.09)]
 # Longer clips: recording, from, to, fade in, fade out.
 CROWD = {
@@ -99,6 +110,47 @@ def hit(raw, id, at):
     return fade(x / np.abs(x).max() * 0.9, 0.0005, 0.03)
 
 
+def split(x):
+    return [band(x, low, high) for low, high in BANDS]
+
+
+def power(x, a, b):
+    return 10 * np.log10((x[int(a * RATE):int(b * RATE)] ** 2).mean() + 1e-12)
+
+
+def crack(x, kind):
+    """The recorded hit with its boxy ring damped, and its bands moved towards the measured crack."""
+    colour, damp = COLOUR[kind]
+    x = x * np.exp(-np.maximum(0, np.arange(len(x)) / RATE - 0.007) / damp)
+    x = x[:int(0.16 * RATE)]
+    want = CRACK + np.array(colour)
+    f = np.fft.rfftfreq(2 * len(x), 1 / RATE)
+    mids = [np.log((low * high) ** 0.5) for low, high in BANDS]
+    for _ in range(3):
+        have = np.array([power(b, 0, 0.011) for b in split(x)])
+        move = want - have
+        move = np.clip(move - np.median(move), -8, 8)
+        x = np.fft.irfft(np.fft.rfft(x, 2 * len(x)) * 10 ** (np.interp(np.log(np.maximum(f, 1)), mids, move) / 20), 2 * len(x))[:len(x)]
+    return fade(x / np.abs(x).max() * 0.9, 0.0003, 0.03)
+
+
+def ring(x, seed):
+    """The hall answering the crack `x`, at the level that belongs under it."""
+    rand = np.random.default_rng(seed)
+    n = int(1.3 * RATE); t = np.arange(n) / RATE
+    noise = rand.standard_normal(n)
+    direct = max(power(b, 0, 0.011) for b in split(x))
+    out = np.zeros(n)
+    for b, want, seconds in zip(split(noise), RING, RING_FOR):
+        b = b * np.exp(-6.9 * t / seconds) * np.clip((t - 0.008) / 0.02, 0, 1)
+        out += b * 10 ** ((direct + want - power(b, 0.06, 0.2)) / 20)
+    # Through the crack itself, so that the ring is made of the same sound.
+    size = 2 * n
+    spectrum = np.abs(np.fft.rfft(x, size)); spectrum /= np.sqrt((spectrum ** 2).mean())
+    phase = np.fft.rfft(x, size) / np.maximum(np.abs(np.fft.rfft(x, size)), 1e-9)
+    return fade(np.fft.irfft(np.fft.rfft(out, size) * phase * np.clip(spectrum, 0.7, 1.4), size)[:n], 0.002, 0.3)
+
+
 def bed(x, seconds):
     """A loop: the end is folded over the start, and it carries on a little past both ends."""
     n, f = int(seconds * RATE), int(1.2 * RATE)
@@ -116,7 +168,8 @@ def main(raw):
     for old in os.listdir(OUT):
         if old.endswith('.mp3'): os.remove(os.path.join(OUT, old))
     for kind, takes in HITS.items():
-        for i, (id, at) in enumerate(takes): save(f'{kind}-{i}', hit(raw, id, at), '96k')
+        for i, (id, at) in enumerate(takes): save(f'{kind}-{i}', crack(hit(raw, id, at), kind), '96k')
+    for i, (id, at) in enumerate(HITS['smash']): save(f'ring-{i}', ring(crack(hit(raw, id, at), 'smash'), i))
     save('mishit-0', hit(raw, 585747, first_knock(raw, 585747)), '96k')
     save('land-0', hit(raw, 555240, 0.45)); save('cord-0', hit(raw, 788265, 0.64))
     save('swing-0', level(fade(load(raw, 838769), 0.01, 0.05)))

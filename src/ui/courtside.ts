@@ -18,6 +18,8 @@ export const strokeFor = (shot: ShotKey) => SOUND_OF[shot];
 export type Touch = 'loose' | 'clean' | 'perfect';
 export const touchFor = ({ q, perfect }: Strike): Touch => (perfect ? 'perfect' : q < 0.5 ? 'clean' : 'loose');
 const LOUD: Record<StrokeSound, number> = { smash: 1, clear: 0.66, lift: 0.54, drive: 0.66, serve: 0.38, drop: 0.19, net: 0.12 };
+/** How much of the hall rings after a hit. Under a roof it is most of what makes a smash sound big; in the open air there is little. */
+const RING: Record<Venue, number> = { hall: 0.9, glasshouse: 0.7, lantern: 0.4, rooftop: 0.3, seaside: 0.3 };
 const PLACE_LOUD: Record<Venue, number> = { hall: 0.22, glasshouse: 0.3, lantern: 0.28, rooftop: 0.35, seaside: 0.5 };
 const MURMUR_LOUD = 0.4;
 
@@ -127,6 +129,8 @@ export class Courtside {
     // Only your own shots carry a timing to hear.
     const played = mine && strike.mishit ? this.play('mishit', 0.5, { x, rate }) : this.play(kind, loud, { x, rate, touch: mine ? touchFor(strike) : 'clean' });
     if (!played) return false;
+    // A mishit has no crack to ring. From the far side you hear more of the hall and less of the racket.
+    if (!(mine && strike.mishit)) this.play('ring', loud * RING[this.venue] * (far ? 1.3 : 1), { x: x / 2, rate });
     if (smash) this.play('swing', 0.3 * (mine ? 1 : 0.5), { x });
     if (mine && strike.perfect && Math.random() < 0.35) this.call(1, 0.3, 0.2);
     // Getting a smash back draws a gasp, but not every time in a fast exchange.
