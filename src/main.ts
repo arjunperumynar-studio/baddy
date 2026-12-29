@@ -8,6 +8,7 @@ import { Help } from './ui/help';
 import { HOME_OPTIONS, HomeScroller } from './ui/home';
 import { ShuttleHome } from './render/shuttleHome';
 import { DEFAULT_ZOOM, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, cleanZoom, zoomDistance } from './ui/zoom';
+import { fade, fading } from './ui/fade';
 import { TAP_LEAD, tapped, watchTaps } from './ui/tap';
 import { Opening, revealHome } from './ui/splash';
 import { closeProfile, openProfile, openShots } from './ui/profile';
@@ -348,8 +349,14 @@ let earned = 0;
 
 /** Counts the calls to startMatch and to panels, so a match that was waiting doesn't start once you have moved on. */
 let asked = 0;
-/** Starts a match once its players are on court: at once, unless they are still downloading. */
+/** The colour to fade through: the option's own on the shuttle home, so that home melts into its background. */
+function fadeColour(to: string) {
+  if (state === 'paused') return '#3b2f4a';
+  return (home === 'shuttle' && !$('menu').hidden && HOME_OPTIONS.find((o) => o.id === to)?.bg) || '#fff5ee';
+}
+/** Fades into a match once its players are on court: at once, unless they are still downloading. */
 async function startMatch() {
+  if (fading()) return;
   unlockAudio();
   const mine = ++asked;
   const slow = window.setTimeout(() => { if (mine === asked) waiting('Players on their way'); }, 300);
@@ -358,7 +365,9 @@ async function startMatch() {
     if (mine === asked) waiting("Couldn't load the players. Check your connection and try again.");
     return;
   } finally { clearTimeout(slow); }
-  if (mine !== asked) return;
+  if (mine === asked) await fade(fadeColour('play'), calm.matches, () => { if (mine === asked) beginMatch(); });
+}
+function beginMatch() {
   game = new Game({ ...settings, profiles: lineup(player, settings.format === 'doubles', SHOP ? gearFor(locker.worn) : {}) });
   earned = 0;
   tally = new Tally(game.you);
@@ -391,8 +400,16 @@ const depth = () => (history.state as Entry)?.depth ?? 0;
 function closePages() { if (depth()) history.go(-depth()); }
 function go(page: string) {
   if (page === 'menu') { if (pageOpen()) history.back(); else panels('menu'); return; }
-  history.pushState({ page, depth: depth() + 1 }, '');
-  panels(page);
+  const open = () => { history.pushState({ page, depth: depth() + 1 }, ''); panels(page); };
+  // Help is a sheet that slides up over home, so home stays in sight.
+  if ($('menu').hidden || page === 'how') { open(); return; }
+  const mine = asked;
+  void fade(fadeColour(page), calm.matches, () => {
+    if (mine !== asked) return;
+    open();
+    // The fade stands in for the page's own way in.
+    for (const a of $(page).getAnimations()) a.finish();
+  });
 }
 addEventListener('popstate', () => {
   if (state === 'menu') panels(pageOpen() ?? 'menu');
