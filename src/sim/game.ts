@@ -23,6 +23,8 @@ export interface Settings {
   lefty: boolean;
   /** Players driven by a person walk back to the centre by themselves after their shot. Off, they only move when told to. */
   autoCentre?: boolean;
+  /** Shot tolerance, 0 (strict, the default) to 5: how much earlier than normal a person may swing. Late swings get nothing extra. */
+  tolerance?: number;
   /** Singles (1 v 1) or doubles (2 v 2). Defaults to singles. */
   format?: Format;
   /**
@@ -63,6 +65,8 @@ export const LEVELS: Record<Difficulty, Level> = {
 export const REACH = 1.4;
 /** The early side of the hit window is this much longer than the late side. */
 export const EARLY = 1.5;
+/** Extra seconds on the early side of the hit window for each step of shot tolerance. */
+export const TOLERANCE_STEP = 0.05;
 /** How far a dive can take the player to a low shuttle, metres. */
 export const DIVE_REACH = 3.6;
 /** Dives are switched off for now (too strong); flip to bring them back. */
@@ -173,6 +177,8 @@ export interface Player {
   diving: Ideal | null;
   /** The swipe that asked for a dive, kept until the dive launches. */
   reachSwipe: { sw: Swipe; t: number } | null;
+  /** A swing made earlier than the normal window, let in by shot tolerance: it waits for the shuttle to come close. `dt` is its timing when made. */
+  early: { sw: Swipe; dt: number } | null;
   /** How long this dive crouches before the push-off. */
   diveCrouch: number;
   swingLock: number;
@@ -276,7 +282,7 @@ export class Game {
           profile, stats: effectiveStats(profile),
           slot, team, ctrl: ctrls[slot] ?? (slot === 0 ? 'human' : 'ai'), body: mkBody(0, sideSign(team) * BASE_Z),
           court: i === 0 ? 'R' : 'L', role: i === 0 ? 'right' : 'left', stamina: 100, move: { x: 0, z: 0 }, dashing: false,
-          ideal: null, diveSpot: null, diving: null, reachSwipe: null, diveCrouch: DIVE_CROUCH, swingLock: 0, plan: null, reactAt: 0,
+          ideal: null, diveSpot: null, diving: null, reachSwipe: null, early: null, diveCrouch: DIVE_CROUCH, swingLock: 0, plan: null, reactAt: 0,
         });
       }
     }
@@ -327,13 +333,45 @@ export class Game {
       this.emit({ type: 'swing', slot, read: { shot: key, power: sw.power, dt: 0, timing: 'good' } });
       return;
     }
-    if (this.t < me.swingLock || this.t < P.downUntil || me.diving) return;
+    if (this.t < me.swingLock || this.t < P.downUntil || me.diving || me.early) return;
     // Out of reach but a dive can get there: the swipe becomes the reach for it.
     if (this.mode === 'rally' && !me.ideal && this.canDiveSlot(slot)) {
       me.reachSwipe = { sw, t: this.t };
       me.swingLock = this.t + 0.3;
       return;
     }
+    if (this.mode === 'rally' && sh.live && sh.lastHitter !== me.team && me.ideal && hdist(me.ideal.pos, P) <= this.level.reach + 0.5) {
+      const dt = this.t - Math.min(ageMs, 250) / 1000 * this.timeScale - me.ideal.t;
+      // Early, but tolerance allows it: keep the racket back until the shuttle is close enough to strike.
+      if (dt >= -this.earlyWindow(me) && this.t < me.ideal.t - this.strikeFrom(me)) { me.early = { sw, dt }; return; }
+      return this.strike(me, sw, dt);
+    }
+    this.strike(me, sw, 0);
+  }
+
+  /** How early a person may swing, seconds before the ideal moment: the normal early side plus any shot tolerance. */
+  earlyWindow(pl = this.me) {
+    return this.strikeFrom(pl) + TOLERANCE_STEP * (this.settings.tolerance ?? 0) * this.focus(pl);
+  }
+
+  /** The early side without tolerance: the soonest before the ideal moment that the racket meets the shuttle. */
+  private strikeFrom(pl: Player) { return this.level.window * EARLY * this.focus(pl); }
+
+  /** Tired players have a tighter timing window. */
+  private focus(pl: Player) { return pl.stamina < TIRED ? 0.8 : 1; }
+
+  /** Plays the swings that shot tolerance let in early, once the shuttle has come close enough. */
+  private strikeEarly(pl: Player) {
+    const e = pl.early;
+    // Running out of reach while waiting still ends in a swing, at thin air.
+    if (!e || (pl.ideal && this.t < pl.ideal.t - this.strikeFrom(pl))) return;
+    pl.early = null;
+    this.strike(pl, e.sw, e.dt);
+  }
+
+  /** Swings the racket now. `dt` is how the swipe was timed against the ideal moment; negative is early. */
+  private strike(me: Player, sw: Swipe, dt: number) {
+    const P = me.body, sh = this.sh, slot = me.slot;
     me.swingLock = this.t + 0.3;
     P.swingT = this.t;
     P.swingShot = null;
@@ -347,11 +385,9 @@ export class Game {
       this.emit({ type: 'swing', slot, read: { shot: this.shotForPlayer(sw, slot), power: sw.power, dt: 0, timing: 'miss' } });
       return this.whiff(slot, 'Too far');
     }
-    const low = me.stamina < TIRED ? 0.8 : 1;
-    const w = this.level.window * low, pf = this.level.perfect * low;
-    const dt = this.t - Math.min(ageMs, 250) / 1000 * this.timeScale - id.t;
+    const w = this.level.window * this.focus(me), pf = this.level.perfect * this.focus(me);
     // Early swings get a longer window than late ones: reaching out in front is easier than catching up.
-    const span = dt < 0 ? w * EARLY : w;
+    const span = dt < 0 ? this.earlyWindow(me) : w;
     if (Math.abs(dt) > span) {
       this.emit({ type: 'swing', slot, read: { shot: this.shotForPlayer(sw, slot), power: sw.power, dt, timing: 'miss' } });
       return this.whiff(slot, dt < 0 ? 'Too early' : 'Too late');
@@ -520,6 +556,7 @@ export class Game {
     for (const pl of this.players) {
       if (!this.isHuman(pl)) { pl.ideal = pl.diveSpot = null; continue; }
       this.updateIdeal(pl);
+      this.strikeEarly(pl);
       this.autoDive(pl);
       if (pl.diving) pl.body.contact = this.rel(pl.body, pl.diving.pos, pl.team);
       if (pl.diving && this.t >= pl.diving.t) {
@@ -578,7 +615,7 @@ export class Game {
       else { x = cx * 1.5; z = 3.7; }
       Object.assign(pl.body, mkBody(x, s * z));
       pl.role = court === 'R' ? (s > 0 ? 'right' : 'left') : (s > 0 ? 'left' : 'right');
-      pl.ideal = pl.diveSpot = pl.diving = pl.plan = pl.reachSwipe = null;
+      pl.ideal = pl.diveSpot = pl.diving = pl.plan = pl.reachSwipe = pl.early = null;
       pl.dashing = false;
     }
     this.sh.held = true;
@@ -676,6 +713,7 @@ export class Game {
     body.prepT = -9;
     for (const o of this.players) {
       o.ideal = null;
+      o.early = null;
       o.plan = null;
       if (o.team !== who) o.body.splitT = this.t;
       if (o.team !== who) o.reactAt = this.t + (this.isHuman(o) ? 0 : this.level.aiReact);
@@ -746,7 +784,7 @@ export class Game {
     this.stats.longestRally = Math.max(this.stats.longestRally, this.rally);
     this.mode = 'point';
     this.modeT = 0;
-    for (const pl of this.players) pl.ideal = pl.diveSpot = null;
+    for (const pl of this.players) pl.ideal = pl.diveSpot = pl.early = null;
     this.emit({ type: 'land', at: copy(p), inside });
     this.emit({ type: 'point', winner, reason });
   }

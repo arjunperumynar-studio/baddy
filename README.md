@@ -127,9 +127,11 @@ to (`autoCentre` in `src/sim/game.ts`). The double-tap dash works either way.
 Your hits sound crisper the better they are timed: a mishit is a dull knock around 420 Hz, a Perfect a bright crack
 around 1500 Hz. Other players' hits play one quieter middle sound. A Perfect smash gives the screen a slight shake (not with reduced motion on).
 Haptic feedback (on by default) uses `navigator.vibrate`, which Safari on iPhone lacks; the row says so there.
-Sensitivity (1 to 5, default 3) sets how far the thumb travels to reach full running speed; top speed
+Running sensitivity (1 to 5, default 3) sets how far the thumb travels to reach full running speed; top speed
 and the dead zone are the same at every level (`readStick` in `src/ui/input.ts`).
 Early swings get 1.5 times the window of late ones (`EARLY` in `src/sim/game.ts`).
+Shot tolerance (0 to 5, default 0) lets you swing earlier still: 0.05 s more per step (`TOLERANCE_STEP`), never later. A swing
+that early waits with the racket back until the shuttle reaches the normal early side, then plays. The CPU is unaffected.
 Venue (Settings) picks the hall, Glasshouse, Lanterns, Rooftop or Seaside; like Look it is read at start-up
 (`?venue=` or `localStorage` `shuttl.venue`, in `src/render/style.ts`) and reloads the page. Court lighting is always Soft (a lower renderer exposure); the Normal and Bright options were removed. Players point their free hand at a high shuttle coming to them and through overheads and smashes,
 for balance (`track` in `src/render/athlete.ts`).

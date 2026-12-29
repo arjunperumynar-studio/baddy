@@ -1,5 +1,5 @@
 import './ui/styles.css';
-import { EARLY, Game, TIRED, type Settings, type SwingRead } from './sim/game';
+import { Game, TIRED, type Settings, type SwingRead } from './sim/game';
 import { SHOTS, type Swipe } from './sim/shots';
 import { Scene } from './render/scene';
 import { DEFAULT_SENSITIVITY, Input, isSensitivity, stickRadius, type Sensitivity } from './ui/input';
@@ -26,13 +26,16 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const KEY = 'baddy.settings.v1';
 
 /** The match settings plus the ones only this device's controls need. */
-type AppSettings = Settings & { sensitivity: Sensitivity; autoCentre: boolean; haptics: boolean; sound: boolean; zoom: number };
+type AppSettings = Settings & { tolerance: number; sensitivity: Sensitivity; autoCentre: boolean; haptics: boolean; sound: boolean; zoom: number };
+
+/** Shot tolerance runs in whole steps from 0 (strict) to 5. */
+const isTolerance = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 5;
 
 /** The settings that are simply on or off. */
 type Switch = 'autoCentre' | 'haptics' | 'sound';
 
 function loadSettings(): AppSettings {
-  const d: AppSettings = { points: 11, difficulty: 'standard', lefty: false, format: 'singles', sensitivity: DEFAULT_SENSITIVITY, autoCentre: false, haptics: true, sound: true, zoom: DEFAULT_ZOOM };
+  const d: AppSettings = { points: 11, difficulty: 'standard', lefty: false, format: 'singles', sensitivity: DEFAULT_SENSITIVITY, tolerance: 0, autoCentre: false, haptics: true, sound: true, zoom: DEFAULT_ZOOM };
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<AppSettings>;
     if (s.points === 11 || s.points === 15 || s.points === 21) d.points = s.points;
@@ -40,6 +43,7 @@ function loadSettings(): AppSettings {
     if (typeof s.lefty === 'boolean') d.lefty = s.lefty;
     if (s.format === 'singles' || s.format === 'doubles') d.format = s.format;
     if (isSensitivity(s.sensitivity)) d.sensitivity = s.sensitivity;
+    if (isTolerance(s.tolerance)) d.tolerance = s.tolerance;
     if (typeof s.autoCentre === 'boolean') d.autoCentre = s.autoCentre;
     if (typeof s.haptics === 'boolean') d.haptics = s.haptics;
     if (typeof s.sound === 'boolean') d.sound = s.sound;
@@ -83,6 +87,7 @@ function applySettings() {
   scene.zoom = zoomDistance(settings.zoom);
   // The match plays from its own copy of the settings, and this one may change part-way.
   game.settings.autoCentre = settings.autoCentre;
+  game.settings.tolerance = settings.tolerance;
 }
 applySettings();
 
@@ -154,6 +159,7 @@ for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
     if (k === 'lefty') settings.lefty = v === 'true';
     if (k === 'format') { settings.format = v === 'doubles' ? 'doubles' : 'singles'; if (state === 'menu') game = attract(); applyPlayer(); }
     if (k === 'sensitivity') { const n = Number(v); if (isSensitivity(n)) settings.sensitivity = n; }
+    if (k === 'tolerance') { const n = Number(v); if (isTolerance(n)) settings.tolerance = n; }
     // The art style and court are feature flags read at start-up, so switching one reloads with the new look.
     if (k === 'look') { if (v !== STYLE) restartWith(STYLE_KEY, v, 'settings'); return; }
     if (k === 'floor') { if (v !== FLOOR) restartWith(FLOOR_KEY, v, 'settings'); return; }
@@ -530,7 +536,7 @@ function setPower(shot: string, power: number, label: string, tone: string, dt: 
   else {
     const w = game.level.window;
     m.style.opacity = '1';
-    m.style.left = `${50 + Math.max(-1.15, Math.min(1.15, dt / (dt < 0 ? w * EARLY : w))) * 40}%`;
+    m.style.left = `${50 + Math.max(-1.15, Math.min(1.15, dt / (dt < 0 ? game.earlyWindow() : w))) * 40}%`;
   }
 }
 function showRead(r: SwingRead) {
@@ -606,7 +612,7 @@ function drawOverlay(w: number, h: number) {
       const s = scene.toScreen(g.sh.p, w, h);
       const r = 18 + Math.max(0, tt) * 120;
       const low = g.stamina < TIRED ? 0.8 : 1;
-      const inWin = tt <= g.level.window * low * EARLY && -tt <= g.level.window * low, perfect = Math.abs(tt) <= g.level.perfect * low;
+      const inWin = tt <= g.earlyWindow() && -tt <= g.level.window * low, perfect = Math.abs(tt) <= g.level.perfect * low;
       ctx.lineWidth = 4;
       ctx.strokeStyle = perfect ? '#f0a92e' : inWin ? '#2fae7f' : '#3b2f4acc';
       ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, Math.PI * 2); ctx.stroke();
