@@ -149,7 +149,7 @@ export function featherTexture() {
   return tex(c);
 }
 
-export const DISPLAY = "'DM Serif Display', Georgia, serif";
+export const DISPLAY = "'Young Serif', Georgia, serif";
 
 /** Draws the Shuttl mark centred at (x, y), `size` pixels tall. */
 function drawMark(g: CanvasRenderingContext2D, x: number, y: number, size: number, skirt: string, cork: string, ground: string) {
@@ -199,7 +199,7 @@ export function brandTexture(slots: string[], bg: string, fg: string, w = 2048, 
   draw();
   const t = tex(c);
   if (typeof document !== 'undefined' && document.fonts) {
-    void document.fonts.load(`400 40px 'DM Serif Display'`).then(() => { draw(); t.needsUpdate = true; }).catch(() => {});
+    void document.fonts.load(`400 40px 'Young Serif'`).then(() => { draw(); t.needsUpdate = true; }).catch(() => {});
   }
   return t;
 }
