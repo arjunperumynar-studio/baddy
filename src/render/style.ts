@@ -77,6 +77,16 @@ export function readHome(): HomeStyle {
   return 'shuttle';
 }
 
+/** Feature flag for the sounds: Courtside (each stroke its own, a crowd that follows the rally, the venue), or the first set. */
+export type Sounds = 'court' | 'classic';
+export const SOUNDS_KEY = 'shuttl.sounds';
+export function readSounds(): Sounds {
+  try {
+    for (const v of [new URLSearchParams(location.search).get('sounds'), localStorage.getItem(SOUNDS_KEY)]) if (v === 'court' || v === 'classic') return v;
+  } catch { /* no window or storage, as in tests */ }
+  return 'court';
+}
+
 export const PLAYER_KEY = 'shuttl.player';
 /** The player from ?player=…, else the one picked on the Character page. */
 export function readAthlete(): AthleteId {

@@ -1,18 +1,23 @@
 /**
- * Small synthesised sounds, no files: every racket hit is a short, sharp pock whose
- * brightness says how well the shuttle was struck, plus shoes, the shuttle landing and applause. Also the phone's buzz.
+ * Every sound goes through `sfx`. The Classic set lives here, synthesised, with no files: every racket hit is a short, sharp pock whose
+ * brightness says how well the shuttle was struck, plus shoes, the shuttle landing and applause. The Courtside set,
+ * real recordings, is in courtside.ts, and Classic stands in for any part of it that isn't ready. Also the phone's buzz.
  */
+import { VENUE, readSounds } from '../render/style';
+import { SHOTS, type ShotKey } from '../sim/shots';
+import { Courtside, ECHO, clipsFor, type Mood } from './courtside';
+
 let ctx: AudioContext | null = null;
 /** Ready-made applause: polite, warm and loud. */
 let cheers: Samples[] | null = null;
 
 export function unlockAudio() {
   try {
-    ctx ??= new AudioContext();
-    if (ctx.state === 'suspended') void ctx.resume();
-    // The two costly sounds are made now, on the tap that starts a match, not in the middle of a rally.
+    wakeAudio();
+    // The costly sounds are made now, on the tap that starts a match, not in the middle of a rally.
     output();
-    cheers ??= [0.1, 0.45, 1].map((size) => applauseSound(ctx!.sampleRate, size));
+    void prepareCourtside();
+    if (sounds === 'classic') cheers ??= [0.1, 0.45, 1].map((size) => applauseSound(ctx!.sampleRate, size));
   } catch { ctx = null; }
 }
 
@@ -20,7 +25,8 @@ export function unlockAudio() {
 export function wakeAudio() {
   try {
     ctx ??= new AudioContext();
-    if (ctx.state === 'suspended') void ctx.resume();
+    // Safari also has an 'interrupted' state, after a call for one.
+    if (ctx.state !== 'running') void ctx.resume();
   } catch { ctx = null; }
 }
 
@@ -145,29 +151,66 @@ export function applauseSound(rate: number, size: number, rand: Rand = Math.rand
   return finish(out, rate, 1);
 }
 
-let sound = true;
-export function setSound(on: boolean) { sound = on; }
+let sound = true, sounds = readSounds();
+export function setSound(on: boolean) { sound = on; if (!on) courtside?.mood(QUIET); }
+/** Switches between the two sets. Takes effect at once. */
+export function setSounds(to: typeof sounds) { sounds = to; courtside?.mood(QUIET); if (echo) echo.gain.value = echoLevel(); if (ctx) unlockAudio(); }
+
+/** Stops everything while the app is in the background, and picks up again. */
+export function hushAudio(hidden: boolean) {
+  if (!ctx || ctx.state === 'closed') return;
+  void (hidden ? ctx.suspend() : ctx.resume()).catch(() => {});
+}
+
+const QUIET: Mood = { playing: false, mode: 'point', shots: 0, matchPoint: false, netted: false, x: 0 };
+let courtside: Courtside | null = null, loading = false;
+/** Fetches the Courtside recordings. Each can be used as soon as it arrives; any that fail are tried again next match. */
+async function prepareCourtside() {
+  if (loading || !sound || sounds === 'classic') return;
+  loading = true;
+  const c = ctx!, set = courtside ??= new Courtside(c, output(), stands!, VENUE);
+  const queue = clipsFor(VENUE).filter((k) => !set.has(k));
+  let missed = 0;
+  // A few at a time, so the strokes come first.
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    for (let key = queue.shift(); key; key = queue.shift()) {
+      try {
+        const r = await fetch(`${import.meta.env.BASE_URL}sounds/${key}.mp3`);
+        if (!r.ok) throw new Error(String(r.status));
+        set.add(key, await c.decodeAudioData(await r.arrayBuffer()));
+      } catch { missed++; }
+    }
+  }));
+  if (missed) console.warn(`${missed} sounds could not be loaded; the Classic hits stand in`);
+  loading = false;
+}
+/** The Courtside set, when it is chosen and sound is on. */
+const court = () => (sound && sounds === 'court' ? courtside : null);
 
 /** Everything goes through one bus, with a little of the hall's echo mixed in. */
-let bus: GainNode | null = null;
+let bus: GainNode | null = null, stands: GainNode | null = null, echo: GainNode | null = null;
 function output(): AudioNode {
   if (bus && bus.context === ctx) return bus;
   const c = ctx!;
-  bus = c.createGain();
+  bus = c.createGain(); stands = c.createGain();
   const limit = c.createDynamicsCompressor();
   limit.threshold.value = -8; limit.ratio.value = 6; limit.attack.value = 0.001; limit.release.value = 0.08;
   bus.connect(limit).connect(c.destination);
+  stands.connect(limit);
   const n = Math.floor(c.sampleRate * 0.55), ir = c.createBuffer(2, n, c.sampleRate);
   for (let ch = 0; ch < 2; ch++) {
     const d = ir.getChannelData(ch);
     let lp = 0;
     for (let i = Math.floor(c.sampleRate * 0.012); i < n; i++) { lp += (Math.random() * 2 - 1 - lp) * 0.4; d[i] = lp * Math.exp((-6 * i) / n); }
   }
-  const hall = c.createConvolver(), wet = c.createGain();
-  hall.buffer = ir; wet.gain.value = 0.16;
+  const hall = c.createConvolver(), wet = echo = c.createGain();
+  hall.buffer = ir; wet.gain.value = echoLevel();
   bus.connect(hall).connect(wet).connect(limit);
   return bus;
 }
+
+/** Classic always plays in the hall. */
+const echoLevel = () => (sounds === 'classic' ? 0.16 : ECHO[VENUE]);
 
 function play(make: (rate: number) => Samples, gain: number, delay = 0) {
   if (!sound || !ctx || ctx.state === 'closed') return;
@@ -180,8 +223,10 @@ function play(make: (rate: number) => Samples, gain: number, delay = 0) {
 }
 
 export const sfx = {
-  /** A racket hit. Your own shots are full volume; everyone else's sit behind them. */
-  hit(pace: Pace, strike: Strike, mine: boolean) {
+  /** A racket hit, `x` metres across the court. Your own shots are full volume; everyone else's sit behind them. */
+  hit(shot: ShotKey, strike: Strike, mine: boolean, far = false, x = 0, shots = 0) {
+    if (court()?.hit(shot, strike, mine, far, x, shots)) return;
+    const pace = SHOTS[shot].pace;
     const loud = (pace === 'smash' ? 0.95 : pace === 'drive' ? 0.6 : 0.42) * (mine ? 1 : 0.45);
     // Other players' shots carry no timing, so they get one steady middle sound.
     play((r) => strikeSound(r, pace, mine ? strike : { q: 0.5, perfect: false, mishit: false }), loud);
@@ -190,10 +235,20 @@ export const sfx = {
   /** Home: an option rolls past, or is picked. */
   tick() { play((r) => strikeSound(r, 'soft', { q: 0.5, perfect: false, mishit: false }), 0.07); },
   tap() { play((r) => strikeSound(r, 'drive', { q: 0, perfect: true, mishit: false }), 0.3); },
-  land() { play((r) => landSound(r), 0.32); },
+  land(x = 0) { if (!court()?.land(x)) play((r) => landSound(r), 0.18); },
+  /** Your swing met nothing. */
+  miss(x = 0) { if (!court()?.miss(x)) play((r) => whooshSound(r), 0.05); },
   /** Your shoes in a hard stop or turn. `force` 0..1. */
-  squeak(force: number) { play((r) => squeakSound(r), 0.05 + 0.07 * force); },
-  crowd(rally: number) { const size = Math.min(1, rally / 20); if (cheers) play(() => cheers![size < 0.3 ? 0 : size < 0.75 ? 1 : 2]!, 0.16 + size * 0.22); },
+  squeak(force: number, x = 0) { if (!court()?.squeak(force, x)) play((r) => squeakSound(r), 0.05 + 0.07 * force); },
+  /** Someone's foot coming down. */
+  step(x: number, near: boolean) { court()?.step(x, near); },
+  /** A rally that has gone on long enough to clap for. */
+  longRally() { if (!court()?.longRally()) this.applause(20); },
+  point(rally: number) { if (!court()?.point(rally)) this.applause(rally); },
+  over(won: boolean) { court()?.over(won); },
+  /** Tells the stands and the venue what is going on. Call it every frame. */
+  mood(m: Mood) { court()?.mood(m); },
+  applause(rally: number) { const size = Math.min(1, rally / 20); cheers ??= [0.1, 0.45, 1].map((s) => applauseSound(ctx?.sampleRate ?? 44100, s)); play(() => cheers![size < 0.3 ? 0 : size < 0.75 ? 1 : 2]!, 0.16 + size * 0.22); },
 };
 
 /** Whether this browser can vibrate at all. Safari on iPhone and iPad can't. */
