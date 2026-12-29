@@ -139,22 +139,32 @@
       </div>
     </section>
     <p id="waiting" role="status" hidden></p>
-    <section id="how" class="sheet" hidden>
-      <h2>How to play</h2>
-      <p><b>Move:</b> touch anywhere on the <span class="side-move">left</span> half and drag. Double-tap there to dash back to base, or turn on Return to centre in Settings to walk back after each shot.</p>
-      <p><b>Hit:</b> swipe on the <span class="side-hit">right</span> half as the ring around the shuttle closes. Gold is a Perfect hit. Swinging a touch early is safer than late.</p>
-      <table>
-        <tr><td>Long swipe up</td><td>Clear (overhead) or lift (low)</td></tr>
-        <tr><td>Short swipe up</td><td>Drop (overhead) or net shot (low)</td></tr>
-        <tr><td>Fast swipe down</td><td>Smash, net kill at the tape, block when low</td></tr>
-        <tr><td>Swipe sideways</td><td>Drive</td></tr>
-      </table>
-      <p>You can meet the shuttle from any side: overhead, forehand, backhand or underarm are picked from where it is. Tilt a swipe left or right to aim. Meet the shuttle high to attack; if it drops below your waist you can only defend. Let shots that are going out fall.</p>
-      <p>The ring on the floor shows where the shuttle will land: lime when it's in, coral when it's going out. Play holding the phone either way: the view follows when you turn it. Zoom is in Settings.</p>
-      <p><b>Listen to the hit:</b> the crisper it cracks, the better you timed it. A dull, woody knock is a mishit.</p>
-      <p><b>Doubles:</b> you and a computer partner against two computer players, on the wide doubles court. Serve from your right court when your side's score is even, left when odd, to the player diagonally opposite; a doubles serve must land past the front service line and before the inner back line. Win a point on your serve and you switch courts and serve again; lose it and the serve passes over. After a lift your pair defends side by side; when you can hit down, one of you takes the net and the other the back. Your partner takes the shuttles nearer to them, but you can always step in.</p>
-      <p><b>Keyboard:</b> WASD or arrows to move, drag with the mouse on the right half to hit.</p>
-      <div class="buttons"><button id="howBack" class="primary">Got it</button></div>
+    <section id="how" role="dialog" aria-modal="true" aria-label="How to play" tabindex="-1" hidden>
+      <div class="veil"></div>
+      <div class="sheet">
+        <div class="grab"></div>
+        <button class="shut" id="howBack" aria-label="Close"><i><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" /></svg></i></button>
+        <div class="cards">
+          <article data-clips="move"><div class="pic"></div><div class="txt"><h2>Run with your <span class="side-move">left</span> thumb</h2>
+            <p>Touch anywhere on the <span class="side-move">left</span> half and drag. <b>Double-tap</b> to dash back to the middle.</p>
+            <p class="keys">On a keyboard, use WASD or the arrows.</p></div></article>
+          <article data-clips="hit"><div class="pic"></div><div class="txt"><h2>Swipe as the ring closes</h2>
+            <p>Swipe on the <span class="side-hit">right</span> half when the ring meets the shuttle. <b>Gold is Perfect.</b> A touch early is safer than late.</p></div></article>
+          <article data-clips="clear drop smash drive"><div class="pic"></div><div class="txt"><h2>Four swipes, four shots</h2>
+            <div class="moves">
+              <button data-clip="clear"><svg viewBox="0 0 30 34" aria-hidden="true"><path d="M15 31V4M7 12l8-8 8 8" /></svg><span><strong>Clear</strong><small>Long swipe up</small></span></button>
+              <button data-clip="drop"><svg viewBox="0 0 30 34" aria-hidden="true"><path d="M15 25V12M8.5 18l6.5-6.5 6.5 6.5" /></svg><span><strong>Drop</strong><small>Short swipe up</small></span></button>
+              <button data-clip="smash"><svg viewBox="0 0 30 34" aria-hidden="true"><path d="M15 3v27M7 22l8 8 8-8" /></svg><span><strong>Smash</strong><small>Swipe down</small></span></button>
+              <button data-clip="drive"><svg viewBox="0 0 30 34" aria-hidden="true"><path d="M2 17h26M20 9l8 8-8 8" /></svg><span><strong>Drive</strong><small>Swipe sideways</small></span></button>
+            </div>
+            <p>Tilt a swipe to aim. Meet the shuttle high to attack. Below your waist, the same swipes only defend.</p></div></article>
+          <article data-clips="in out"><div class="pic"></div><div class="txt"><h2>Watch the ring on the floor</h2>
+            <p>It shows where the shuttle will land. <b>Green</b> is in, so get there. <b>Coral</b> is going out, so let it fall.</p></div></article>
+          <article data-clips="doubles"><div class="pic"></div><div class="txt"><h2>Share the court in doubles</h2>
+            <p>Your partner takes the shuttles nearer to them, but you can always step in. Serve <b>diagonally</b>: from the right when your score is even, the left when it&rsquo;s odd.</p></div></article>
+        </div>
+        <nav class="tabs" aria-label="Help topics"><button>Move</button><button>Timing</button><button>Shots</button><button>Landing</button><button>Doubles</button></nav>
+      </div>
     </section>
     <section id="paused" role="dialog" aria-modal="true" aria-labelledby="pausedTitle" tabindex="-1" hidden>
       <button class="round sound" role="switch" data-key="sound" aria-label="Sound effects"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.4L12 18.5V5.5L7.4 9.5z" /><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.5a7.8 7.8 0 0 1 0 11" /><path class="off" d="M16 9.7l4.6 4.6M20.6 9.7L16 14.3" /></svg></button>

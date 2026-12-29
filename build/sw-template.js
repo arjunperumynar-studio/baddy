@@ -3,6 +3,8 @@ const VERSION = '__VERSION__';
 const CACHE = `baddy-${VERSION}`;
 // Players and crowd: no match can start without them, so an app update keeps the ones already downloaded.
 const MODELS = 'baddy-models-__MODELS__';
+// The help page's clips, kept from the first time it is opened.
+const HELP = 'baddy-help-__HELP__';
 const FILES = __FILES__;
 
 self.addEventListener('install', (event) => {
@@ -15,7 +17,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
       for (const key of await caches.keys()) {
-        if (key.startsWith('baddy-') && key !== CACHE && key !== MODELS) await caches.delete(key);
+        if (key.startsWith('baddy-') && key !== CACHE && key !== MODELS && key !== HELP) await caches.delete(key);
       }
       await self.clients.claim();
     })(),
@@ -40,12 +42,14 @@ self.addEventListener('fetch', (event) => {
       // ignoreVary: hosts often send 'Vary: Origin', and module scripts are fetched with an Origin header.
       const hit = await cache.match(req, { ignoreSearch: true, ignoreVary: true });
       if (hit) return hit;
-      if (!/\/models\/[^/]+\.glb$/.test(new URL(req.url).pathname)) return fetch(req);
-      const models = await caches.open(MODELS);
-      const kept = await models.match(req, { ignoreSearch: true, ignoreVary: true });
+      const path = new URL(req.url).pathname;
+      const store = /\/models\/[^/]+\.glb$/.test(path) ? MODELS : /\/help\/[^/]+\.mp4$/.test(path) ? HELP : null;
+      if (!store) return fetch(req);
+      const large = await caches.open(store);
+      const kept = await large.match(req, { ignoreSearch: true, ignoreVary: true });
       if (kept) return kept;
       const res = await fetch(req);
-      if (res.ok) await models.put(req, res.clone());
+      if (res.ok) await large.put(req, res.clone());
       return res;
     })(),
   );

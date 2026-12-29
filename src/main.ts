@@ -4,6 +4,7 @@ import { SHOTS, type Swipe } from './sim/shots';
 import { Scene } from './render/scene';
 import { DEFAULT_SENSITIVITY, Input, isSensitivity, stickRadius, type Sensitivity } from './ui/input';
 import { buzz, canBuzz, haptics, setSound, sfx, unlockAudio, wakeAudio } from './ui/audio';
+import { Help } from './ui/help';
 import { HOME_OPTIONS, HomeScroller } from './ui/home';
 import { ShuttleHome } from './render/shuttleHome';
 import { DEFAULT_ZOOM, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, cleanZoom, zoomDistance } from './ui/zoom';
@@ -282,16 +283,20 @@ window.addEventListener('keydown', (e) => { if (stage && (e.key === 'ArrowLeft' 
   for (const end of ['pointerup', 'pointercancel']) page.addEventListener(end, () => { from = null; });
 }
 
+/** It slides away by itself, then says so. */
+const help = new Help($('how'), () => calm.matches, () => closeTop());
 const show = (id: string, on: boolean) => { $(id).hidden = !on; };
 function waiting(text: string) { $('waiting').textContent = text; show('waiting', !!text); }
 function panels(which: string | null) {
   asked++;
   waiting('');
   for (const id of ['menu', 'profile', 'shots', 'player', 'match', 'settings', 'how', 'paused', 'result']) show(id, id === which);
-  if (which === 'how' && state === 'menu') show('menu', true);
+  // Help is a sheet over the page it was opened from.
+  if (which === 'how') show(state === 'paused' ? 'paused' : 'menu', true);
   show('hud', state === 'play');
   // Rows that reload the app or change home can't be used mid-match.
-  for (const id of ['settings', 'how']) $(id).classList.toggle('in-match', state === 'paused');
+  $('settings').classList.toggle('in-match', state === 'paused');
+  if (which === 'how') help.open(settings.lefty); else help.stop();
   if (which === 'paused') openPause();
   if (which === 'menu' && home === 'shuttle') { scroller?.note('profile', summary(record).style?.name ?? 'Your games and shots'); scroller?.back(); }
   if (which === 'player') openStage(); else if (stage) closeStage();
@@ -361,7 +366,6 @@ function setHold(s: number) {
 }
 /** Closes the page on top; from the first one over a match, that is back to the match. */
 function closeTop() { if (state === 'paused' && depth() <= 1) { resume(); closePages(); } else if (state !== 'play') go('menu'); }
-$('howBack').onclick = closeTop;
 $('pause').onclick = pause;
 $('resume').onclick = closeTop;
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.repeat) { if (state === 'paused') closeTop(); else pause(); } });
