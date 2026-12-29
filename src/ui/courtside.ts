@@ -17,7 +17,7 @@ export const strokeFor = (shot: ShotKey) => SOUND_OF[shot];
 /** The better the timing, the crisper the hit. */
 export type Touch = 'loose' | 'clean' | 'perfect';
 export const touchFor = ({ q, perfect }: Strike): Touch => (perfect ? 'perfect' : q < 0.5 ? 'clean' : 'loose');
-const LOUD: Record<StrokeSound, number> = { smash: 1, clear: 0.66, lift: 0.54, drive: 0.66, serve: 0.38, drop: 0.38, net: 0.28 };
+const LOUD: Record<StrokeSound, number> = { smash: 1, clear: 0.66, lift: 0.54, drive: 0.66, serve: 0.38, drop: 0.19, net: 0.12 };
 const PLACE_LOUD: Record<Venue, number> = { hall: 0.22, glasshouse: 0.3, lantern: 0.28, rooftop: 0.35, seaside: 0.5 };
 const MURMUR_LOUD = 0.4;
 
