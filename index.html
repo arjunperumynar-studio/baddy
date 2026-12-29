@@ -46,7 +46,7 @@
         <div class="home-list" tabindex="-1" role="group" aria-label="Home"></div>
         <div class="home-rail" aria-hidden="true"></div>
         <button class="home-next" aria-label="Next option"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7" /></svg></button>
-        <button class="round help" data-go="how" aria-label="How to play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9.2a3 3 0 1 1 4.3 2.7c-.8.4-1.3 1-1.3 1.9v.4M12 17.6h0" /></svg></button>
+        <button class="round help" data-go="how" aria-label="Tutorial"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9.2a3 3 0 1 1 4.3 2.7c-.8.4-1.3 1-1.3 1.9v.4M12 17.6h0" /></svg></button>
       </div>
       <button class="round me" data-go="profile" aria-label="Profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="3.7" /><path d="M4.8 20c.6-4 3.5-6 7.2-6s6.6 2 7.2 6" /></svg></button>
       <button class="round sound" role="switch" data-key="sound" aria-label="Sound effects"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.4L12 18.5V5.5L7.4 9.5z" /><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.5a7.8 7.8 0 0 1 0 11" /><path class="off" d="M16 9.7l4.6 4.6M20.6 9.7L16 14.3" /></svg></button>
@@ -57,7 +57,7 @@
           <button class="card shop-card" id="homeShop" data-go="shop"><i class="shop-pic" aria-hidden="true"></i><span><small>Shop</small><b id="homeCoins"></b></span></button>
         </div>
         <div class="home-main">
-          <button class="round" data-go="how" aria-label="How to play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9.2a3 3 0 1 1 4.3 2.7c-.8.4-1.3 1-1.3 1.9v.4M12 17.6h0" /></svg></button>
+          <button class="round" data-go="how" aria-label="Tutorial"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9.2a3 3 0 1 1 4.3 2.7c-.8.4-1.3 1-1.3 1.9v.4M12 17.6h0" /></svg></button>
           <button id="play" class="start"><svg width="18" height="20" viewBox="0 0 18 20" aria-hidden="true"><path d="M2 2 L16 10 L2 18 Z"/></svg>Play</button>
           <button class="round" id="setBtn" data-go="settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m4 0h3M4 17h3m4 0h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></svg></button>
         </div>
@@ -161,7 +161,7 @@
       </div>
     </section>
     <p id="waiting" role="status" hidden></p>
-    <section id="how" role="dialog" aria-modal="true" aria-label="How to play" tabindex="-1" hidden>
+    <section id="how" role="dialog" aria-modal="true" aria-label="Tutorial" tabindex="-1" hidden>
       <div class="veil"></div>
       <div class="sheet">
         <div class="grab"></div>
@@ -194,9 +194,9 @@
         <header><h2 id="pausedTitle">Paused</h2><p class="pause-score"><span><b id="pauseYou"></b><small>You</small></span><i>&ndash;</i><span><b id="pauseThem"></b><small>CPU</small></span></p><p id="pauseFormat"></p></header>
         <div class="pause-list">
           <button id="resume">Resume</button>
-          <button data-go="how">How to play</button>
-          <button data-go="settings">Settings</button>
           <button id="restart"><span>Restart</span><small aria-live="polite"></small></button>
+          <button data-go="how">Tutorial</button>
+          <button data-go="settings">Settings</button>
           <button id="quit"><span>Quit</span><small aria-live="polite"></small></button>
         </div>
       </div>
