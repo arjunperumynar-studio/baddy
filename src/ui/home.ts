@@ -3,6 +3,7 @@
  * a real scroller covering the screen, so a swipe anywhere moves them with the phone's own feel. Turning
  * the shuttle with a sideways drag moves them too.
  */
+import { TAP } from './tap';
 import type { ShuttleHome, Rest } from '../render/shuttleHome';
 
 export type HomeId = 'play' | 'player' | 'match' | 'profile' | 'settings';
@@ -143,7 +144,7 @@ export class HomeScroller {
     if (away) this.goTo(i);
     window.setTimeout(() => {
       this.shuttle.pick(id === 'play');
-      window.setTimeout(() => { this.busy = false; this.hooks.open(id); }, still ? 0 : id === 'play' ? 430 : 180);
+      window.setTimeout(() => { this.busy = false; this.hooks.open(id); }, still ? 0 : id === 'play' ? 430 : TAP);
     }, away && !still ? 480 : 0);
   }
 

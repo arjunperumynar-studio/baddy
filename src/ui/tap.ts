@@ -4,9 +4,9 @@
  */
 
 /** How long it takes, in milliseconds. */
-const TAP = 180;
+export const TAP = 240;
 /** How long a button that leaves its page waits, so the words are seen to move first. */
-export const TAP_LEAD = 110;
+export const TAP_LEAD = 200;
 
 /** The words of a button. Loose text can't be moved by itself, so it gets a span of its own. */
 function words(b: HTMLElement): Element[] {
@@ -29,7 +29,7 @@ export function tapped(b: HTMLElement, calm: boolean) {
     // Big words need less to be noticed.
     const big = parseFloat(getComputedStyle(w).fontSize) > 28;
     // `scale` adds to any transform the button already has, so nothing jumps.
-    w.animate(calm ? { opacity: [1, 0.5, 1] } : { scale: big ? [1, 0.94, 1.02, 1] : [1, 0.86, 1.05, 1] }, { duration: TAP, easing: 'ease-out' });
+    w.animate(calm ? { opacity: [1, 0.5, 1] } : { scale: big ? [1, 0.8, 1.1, 1] : [1, 0.68, 1.22, 1] }, { duration: TAP, easing: 'ease-out' });
   }
 }
 
