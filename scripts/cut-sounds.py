@@ -36,13 +36,18 @@ HITS = {
 # How a hard hit sounds from beside the court in a steel hall, measured by band: a crack that is over in a few
 # hundredths of a second, then the hall ringing. Levels are dB: the first 10 ms, then the ring 60-200 ms later.
 BANDS = [(150, 400), (400, 900), (900, 1800), (1800, 3500), (3500, 7000), (7000, 14000)]
-CRACK = np.array([-10, -1, -1, -4, -7, -8])
-RING = np.array([-17, -12, -12, -15, -17, -20])
-RING_FOR = [1.5, 1.5, 1.4, 1.2, 0.9, 0.7]  # Seconds for each band to die away.
-# Each stroke's own colour on top of the crack, and how fast it is damped, in seconds.
+# The crack leans higher than was measured, for tight strings and not a solid block.
+CRACK = np.array([-17, -7, -1, 0, -4, -6])
+RING = np.array([-23, -16, -13, -14, -17, -20])
+RING_FOR = [0.9, 1.0, 1.1, 1.0, 0.8, 0.6]  # Seconds for each band to die away.
+# How fast each band of the hit itself is damped, in seconds. The thud goes at once and the string bed sings a moment
+# longer, but never long enough to be a note, or it is a plucked guitar.
+DAMP = [0.006, 0.010, 0.026, 0.026, 0.016, 0.010]
+# Each stroke's own colour on top of the crack, and where its strings sing, Hz.
 COLOUR = {
-    'smash': ([0, 0, 0, 0, 0, 0], 0.014), 'clear': ([0, 0, 0, -2, -3, -4], 0.018), 'lift': ([1, 1, 0, -4, -6, -7], 0.02),
-    'drive': ([-4, -2, 0, 0, 0, -1], 0.012), 'drop': ([0, 0, -1, -5, -8, -10], 0.022), 'net': ([0, 0, -2, -6, -9, -11], 0.022), 'serve': ([0, 0, -1, -4, -6, -8], 0.02),
+    'smash': ([0, 0, 0, 0, 0, 0], 1500), 'clear': ([0, 0, 0, -2, -3, -4], 1400), 'lift': ([1, 1, 0, -4, -6, -7], 1250),
+    'drive': ([-4, -2, 0, 0, 0, -1], 1600), 'drop': ([0, 0, -1, -5, -8, -10], 1150), 'net': ([0, 0, -2, -6, -9, -11], 1150), 'serve': ([0, 0, -1, -4, -6, -8], 1200),
+    'mishit': ([6, 5, 0, -3, -5, -6], 950),
 }
 SQUEAKS = [(8.25, 8.34), (9.29, 9.38), (15.57, 15.64), (27.27, 27.48), (34.26, 34.34), (38.0, 38.09)]
 # Longer clips: recording, from, to, fade in, fade out.
@@ -118,11 +123,22 @@ def power(x, a, b):
     return 10 * np.log10((x[int(a * RATE):int(b * RATE)] ** 2).mean() + 1e-12)
 
 
+def pitch(x):
+    """The middle of where the strings sing just after contact, Hz."""
+    w = x[int(0.01 * RATE):int(0.06 * RATE)]
+    s = np.abs(np.fft.rfft(w * np.hanning(len(w)), 8192)) ** 2
+    f = np.fft.rfftfreq(8192, 1 / RATE)
+    on = (f > 450) & (f < 3000)
+    return np.exp((np.log(f[on]) * s[on]).sum() / s[on].sum())
+
+
 def crack(x, kind):
-    """The recorded hit with its boxy ring damped, and its bands moved towards the measured crack."""
-    colour, damp = COLOUR[kind]
-    x = x * np.exp(-np.maximum(0, np.arange(len(x)) / RATE - 0.007) / damp)
-    x = x[:int(0.16 * RATE)]
+    """The recorded hit tuned up to tight strings, with its thud damped, and its bands moved towards the crack."""
+    colour, sings = COLOUR[kind]
+    faster = np.clip(sings / pitch(x), 1, 1.8)
+    x = np.interp(np.arange(0, len(x) - 1, faster), np.arange(len(x)), x)
+    t = np.maximum(0, np.arange(len(x)) / RATE - 0.006)
+    x = sum(b * np.exp(-t / damp) for b, damp in zip(split(x), DAMP))[:int(0.16 * RATE)]
     want = CRACK + np.array(colour)
     f = np.fft.rfftfreq(2 * len(x), 1 / RATE)
     mids = [np.log((low * high) ** 0.5) for low, high in BANDS]
@@ -170,7 +186,7 @@ def main(raw):
     for kind, takes in HITS.items():
         for i, (id, at) in enumerate(takes): save(f'{kind}-{i}', crack(hit(raw, id, at), kind), '96k')
     for i, (id, at) in enumerate(HITS['smash']): save(f'ring-{i}', ring(crack(hit(raw, id, at), 'smash'), i))
-    save('mishit-0', hit(raw, 585747, first_knock(raw, 585747)), '96k')
+    save('mishit-0', crack(hit(raw, 585747, first_knock(raw, 585747)), 'mishit'), '96k')
     save('land-0', hit(raw, 555240, 0.45)); save('cord-0', hit(raw, 788265, 0.64))
     save('swing-0', level(fade(load(raw, 838769), 0.01, 0.05)))
     for i, (a, b) in enumerate(SQUEAKS): save(f'squeak-{i}', level(fade(band(load(raw, 708443, a - 0.03, b - a + 0.13), 1800), 0.01, 0.06)))
