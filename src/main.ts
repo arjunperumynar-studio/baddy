@@ -8,6 +8,7 @@ import { Help } from './ui/help';
 import { HOME_OPTIONS, HomeScroller } from './ui/home';
 import { ShuttleHome } from './render/shuttleHome';
 import { DEFAULT_ZOOM, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, cleanZoom, zoomDistance } from './ui/zoom';
+import { TAP_LEAD, tapped, watchTaps } from './ui/tap';
 import { Opening, revealHome } from './ui/splash';
 import { closeProfile, openProfile, openShots } from './ui/profile';
 import { Tally, addMatch, loadRecord, saveRecord, summary } from './ui/record';
@@ -60,6 +61,7 @@ const ctx = fx.getContext('2d')!;
 let game: Game = attract();
 /** The system's reduced-motion setting: no screen shake, and nothing slides or walks across. */
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
+watchTaps(() => calm.matches);
 let state: 'menu' | 'play' | 'paused' | 'result' = 'menu';
 let draft: Swipe | null = null;
 /** Seconds left before a rally picks up after a pause, so both thumbs can find their places. */
@@ -340,8 +342,17 @@ $('play').onclick = startMatch;
 // The page closes first, so the phone's back button doesn't reopen it after the match.
 $('firstGame').onclick = () => { if (pageOpen()) history.replaceState(null, ''); startMatch(); };
 $('again').onclick = startMatch;
-// Anything with data-go opens that page; a page's back button goes to 'menu'.
-for (const b of document.querySelectorAll<HTMLElement>('[data-go]')) b.addEventListener('click', () => go(b.dataset.go!));
+/** Leaves the page once the tapped words have moved, unless something else has by then. */
+function leave(then: () => void) {
+  if (calm.matches) { then(); return; }
+  const mine = asked;
+  window.setTimeout(() => { if (mine === asked) then(); }, TAP_LEAD);
+}
+// Anything with data-go opens that page; a page's back button goes to 'menu', and doesn't wait.
+for (const b of document.querySelectorAll<HTMLElement>('[data-go]')) {
+  const to = b.dataset.go!;
+  b.addEventListener('click', () => { if (to === 'menu') go(to); else leave(() => go(to)); });
+}
 /** Pages opened from home are history entries, so the phone's back button closes them. */
 type Entry = { page?: string; depth?: number } | null;
 const pageOpen = () => (history.state as Entry)?.page;
@@ -373,7 +384,7 @@ function setHold(s: number) {
 /** Closes the page on top; from the first one over a match, that is back to the match. */
 function closeTop() { if (state === 'paused' && depth() <= 1) { resume(); closePages(); } else if (state !== 'play') go('menu'); }
 $('pause').onclick = pause;
-$('resume').onclick = closeTop;
+$('resume').onclick = () => leave(closeTop);
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.repeat) { if (state === 'paused') closeTop(); else pause(); } });
 const toMenu = () => { state = 'menu'; closePages(); game = attract(); panels('menu'); };
 /** Restart and Quit throw the match away, so the first tap asks and the second does it. */
@@ -394,6 +405,7 @@ function ask(which: string | null) {
 for (const [id, act] of RISKY) {
   $(id).onclick = (e) => {
     e.stopPropagation();
+    tapped($(id), calm.matches);
     if (!$(id).classList.contains('asking')) ask(id);
     else if (performance.now() - askedAt > DOUBLE_TAP) act();
   };
