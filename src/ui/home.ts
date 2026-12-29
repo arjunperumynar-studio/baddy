@@ -4,13 +4,15 @@
  * the shuttle with a sideways drag moves them too.
  */
 import { TAP } from './tap';
+import { SHOP } from '../render/style';
 import type { ShuttleHome, Rest } from '../render/shuttleHome';
 
-export type HomeId = 'play' | 'player' | 'match' | 'profile' | 'settings';
-/** What home offers, top to bottom. A new page (a shop, say) is one more entry here. */
+export type HomeId = 'play' | 'player' | 'shop' | 'match' | 'profile' | 'settings';
+/** What home offers, top to bottom. A new page is one more entry here. */
 export const HOME_OPTIONS: ({ id: HomeId; name: string } & Rest)[] = [
   { id: 'play', name: 'Play', bg: '#ffb3a7', feather: '#ee6a55', lie: [0.62, -0.5], face: 0 },
   { id: 'player', name: 'Character', bg: '#c9b8f5', feather: '#7d63d6', lie: [1.4, 0.12], face: Math.PI },
+  ...(SHOP ? [{ id: 'shop' as const, name: 'Shop', bg: '#f5bfd6', feather: '#d9568a', lie: [-0.7, -0.9] as [number, number], face: Math.PI }] : []),
   { id: 'match', name: 'Format', bg: '#a5e2c8', feather: '#1f9a6c', lie: [0.22, -1.12], face: 0 },
   { id: 'profile', name: 'Profile', bg: '#fff0e6', feather: '#6a5580', lie: [0.35, 2.55], face: 0 },
   { id: 'settings', name: 'Settings', bg: '#ffdf94', feather: '#e09412', lie: [-1.02, 0.42], face: 0 },

@@ -369,6 +369,77 @@ body.lefty #power { right: auto; left: max(16px, env(safe-area-inset-left)); }
 .dots { display: flex; justify-content: center; gap: 8px; }
 .dots i { width: 6px; height: 6px; border-radius: 3px; background: #3b2f4a40; transition: width .2s, background .2s; }
 .dots i.on { width: 18px; background: var(--ink); }
+/* The shop: the page takes the item's colour, with its name see-through behind the player, whose canvas is clear. */
+#shop { --tint: #f7b3a2; --top: max(10px, env(safe-area-inset-top)); overflow: hidden; touch-action: none; display: flex; flex-direction: column;
+  padding-bottom: max(12px, env(safe-area-inset-bottom)); 
+  /* The item's colour, let down with cream so it stays quiet. */
+  background: color-mix(in srgb, var(--tint) 58%, var(--cream)); backdrop-filter: none; -webkit-backdrop-filter: none; transition: background .45s; }
+#shop button { border: 0; padding: 0; background: none; }
+.shop-stage { position: relative; flex: 1; min-height: 0; }
+#shopWord { position: absolute; left: 0; right: 0; top: 47%; text-align: center; white-space: nowrap; font: 400 100px/1 var(--display); letter-spacing: -.035em; color: var(--surface); opacity: .75; transform: translateY(-50%); }
+#shopStand, #shopStand canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* Zoomed in, the player fades into the shelf rather than being cut off. */
+#shopStand canvas { touch-action: none; cursor: grab; outline-offset: -4px; -webkit-mask: linear-gradient(#000 88%, #0000); mask: linear-gradient(#000 88%, #0000); }
+#shopStand canvas:active { cursor: grabbing; }
+#shopBird { position: absolute; right: 26px; bottom: 34px; width: 84px; height: 99px; background: url(/img/shop/shuttle.webp) 0 0 / 600% 100% no-repeat; opacity: 0; transform: translateY(-26px) rotate(12deg); transition: opacity .25s, transform .5s cubic-bezier(.2,.8,.2,1); pointer-events: none; }
+#shopBird.on { opacity: 1; transform: none; }
+#shopNote { position: absolute; left: 24px; right: 24px; top: 62%; margin: 0; text-align: center; font-weight: 600; pointer-events: none; }
+#shopHint { position: absolute; left: 0; right: 0; bottom: 4px; margin: 0; text-align: center; font-size: 13px; line-height: 18px; pointer-events: none; transition: opacity .5s; }
+#shopHint.off { opacity: 0; }
+.shop-stage header { position: absolute; left: max(8px, env(safe-area-inset-left)); top: var(--top); display: flex; align-items: center; gap: 4px; }
+#shop .icon-btn { transition: background .25s; }
+#shopCoins { display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; transition: opacity .25s; }
+.coin { flex: none; width: 17px; height: 17px; }
+/* Soft pastels at 70%, so they sit back. Blue is the player, green is what the gear adds, red stripes what it takes away. */
+#shopStats { position: absolute; right: max(18px, env(safe-area-inset-right)); top: calc(var(--top) + 9px); margin: 0; display: grid; gap: 7px; opacity: .7; pointer-events: none; transition: opacity .25s; }
+#shopStats div { display: grid; grid-template-columns: 54px 74px 26px; align-items: center; gap: 7px; font-size: 13px; line-height: 15px; }
+#shopStats dd { display: contents; }
+#shopStats i { position: relative; height: 7px; border-radius: 4px; background: #fffaf5cc; overflow: hidden; }
+#shopStats i b { position: absolute; top: 0; bottom: 0; transition: left .45s cubic-bezier(.2,.8,.2,1), width .45s cubic-bezier(.2,.8,.2,1); }
+#shopStats .base { left: 0; background: #7f9cee; }
+#shopStats .gain { background: #7ccfa4; }
+#shopStats .loss { background: repeating-linear-gradient(115deg, #ee8f84 0 2px, #fff 2px 4px); }
+#shopStats span { text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
+/* Zoomed in, the player has the space to themselves. */
+#shop.close :is(#shopStats, #shopCoins) { opacity: 0; } #shop.close .icon-btn { background: #fffaf5d9; }
+#shopTabs { display: flex; justify-content: space-between; padding: 4px 22px 0; }
+#shopTabs button { min-height: 44px; padding: 0 2px; opacity: .75; transition: opacity .2s; }
+#shopTabs [aria-pressed=true] { opacity: 1; font-weight: 700; }
+#shopRail { display: flex; overflow-x: auto; padding: 0 12px; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding: 12px; touch-action: pan-x; }
+#shopRail::-webkit-scrollbar { display: none; }
+#shopRail button { position: relative; flex: none; width: 82px; height: 106px; scroll-snap-align: start; font-size: 13px; }
+#shopRail .pic { position: absolute; left: 0; right: 0; top: 0; height: 78px; overflow: hidden; transition: transform .35s cubic-bezier(.2,.8,.2,1); }
+#shopRail [aria-pressed=true] .pic { transform: scale(1.1); }
+#shopRail .racket { -webkit-mask: linear-gradient(#000 62%, #0000 98%); mask: linear-gradient(#000 62%, #0000 98%); }
+.pic div { position: absolute; background-size: 600% 100%; background-repeat: no-repeat; }
+#shopRail span { position: absolute; left: 0; right: 0; top: 80px; line-height: 16px; }
+#shopRail button::after { content: ''; position: absolute; left: 50%; bottom: 2px; width: 0; height: 3px; border-radius: 2px; background: var(--ink); transform: translateX(-50%); transition: width .3s cubic-bezier(.2,.8,.2,1); }
+#shopRail [aria-pressed=true]::after { width: 18px; }
+/* The item and its button sit in a light box, apart from the shelf above. */
+.shop-item { margin: 12px 12px 0; padding: 14px 14px 14px 18px; min-height: 104px; border-radius: 26px; background: #fffaf5e6; display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; }
+.shop-item h3 { margin: 0; font-size: 22px; }
+.shop-item p { margin: 3px 0 0; font-size: 14px; line-height: 1.3; }
+#shopPoints { margin-top: 5px; display: flex; flex-wrap: wrap; gap: 0 12px; font-weight: 650; }
+#shopPoints .up { color: #0b7049; } #shopPoints .down { color: #b23520; }
+#shop #shopBuy { min-height: 44px; min-width: 88px; padding: 0 16px; border-radius: 22px; display: flex; align-items: center; justify-content: center; gap: 6px; font-weight: 650; white-space: nowrap; background: color-mix(in srgb, var(--tint) 48%, var(--surface)); transition: background .45s; }
+#shop #shopBuy:disabled { background: none; cursor: default; padding: 0 6px; }
+#shop button:focus-visible { outline: 3px solid var(--ink); outline-offset: 1px; border-radius: 14px; } #shop :is(#shopBuy, .icon-btn):focus-visible { border-radius: 22px; }
+@media (orientation: portrait) and (max-height: 700px) { #shopRail button { height: 94px; } #shopRail .pic { height: 66px; } #shopRail span { top: 68px; } .shop-item { margin-top: 6px; min-height: 92px; padding-block: 10px; } #shopStats { gap: 4px; } }
+/* Sideways and on a computer, the player stands on the left and the shelf on the right. */
+@media (orientation: landscape) {
+  #shop { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); padding-right: max(12px, env(safe-area-inset-right)); padding-bottom: 0; }
+  .shop-shelf { align-self: center; width: 100%; max-width: 560px; }
+}
+@media (orientation: landscape) and (max-height: 520px) { .shop-item { margin-top: 6px; min-height: 0; } #shopBird { bottom: 14px; } #shopStats { gap: 3px; }
+  /* Beside the stats, not under them. */
+  #shopStand, #shopHint { left: -14%; right: auto; width: 100%; } }
+@media (max-width: 350px) { #shopStats div { grid-template-columns: 52px 56px 24px; gap: 5px; } }
+@media (prefers-reduced-motion: reduce) { #shop, #shop * { transition: none; } }
+/* What a match earned, and the shop's card on the court home. */
+#resCoins { margin: 12px 0 0; font-weight: 650; }
+.home-cards { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.shop-card { grid-column: 1 / -1; }
+.shop-pic { flex: none; width: 52px; height: 52px; border-radius: 15px; background: url(/img/shop/shoes.webp) 20% 50% / 600% auto no-repeat var(--cream); }
 .picks { display: grid; gap: 10px; }
 .places { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .places .pick { grid-column: span 2; } .places .pick:nth-child(n + 4) { grid-column: span 3; }

@@ -87,6 +87,16 @@ export function readSounds(): Sounds {
   return 'court';
 }
 
+/** Feature flag for the shop: on, or off, which hides it and leaves its gear out of matches. ?shop=… wins, then the setting. */
+export const SHOP_KEY = 'shuttl.shop';
+function readShop(): boolean {
+  try {
+    for (const v of [new URLSearchParams(location.search).get('shop'), localStorage.getItem(SHOP_KEY)]) if (v === 'on' || v === 'off') return v === 'on';
+  } catch { /* no window or storage, as in tests */ }
+  return true;
+}
+export const SHOP = readShop();
+
 export const PLAYER_KEY = 'shuttl.player';
 /** The player from ?player=…, else the one picked on the Character page. */
 export function readAthlete(): AthleteId {

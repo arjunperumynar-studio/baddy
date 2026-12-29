@@ -23,7 +23,7 @@ Same setup as Crates and Tilecraft (Vite, `base: './'`, the build-time service w
 | `src/sim/physics.ts` | Shuttle flight: gravity plus quadratic drag (terminal speed 6.8 m/s) at a fixed 120 Hz, net collision, `solveLaunch` (finds the launch speed that lands a shot on a target and clears the net) |
 | `src/sim/shots.ts` | The shot table (clear, lift, drop, smash, jump smash, net kill, drive, net shot, block, serves), `readSwipe` and `shotFor` (contact height decides which shots are allowed) |
 | `src/sim/game.ts` | `Game`: singles or doubles, serving and the doubles service order, rally point scoring to 11, 15 or 21 (win by 2, capped), the timing window and Perfect band, stamina, Rush meter, hit-stop, doubles formations and the AI. No rendering, so matches run headless in tests |
-| `src/sim/profile.ts` | Player profiles: stats (power, speed, stamina) and equipped gear, combined by `effectiveStats` |
+| `src/sim/profile.ts` | Player profiles: stats (power, speed, stamina, timing, aim) and equipped gear, combined by `effectiveStats` |
 | `src/render/scene.ts` | Renders a match: camera (follows the shuttle a little, zoom from Settings, landscape or portrait framing), shuttle with tumble on mishits, ribbon trail coloured by pace, and depth cues: shadow, drop line, expected-landing ring (lime in, coral out) and the reach ring |
 | `src/render/venues.ts`, `src/render/venueTextures.ts` | The four other venues (Glasshouse, Lantern night, Rooftop, Seaside pavilion) and their canvas textures: skies, tiles, decks, pavers, sand, sea, glass, leaves, awnings, facades |
 | `src/render/arena.ts` | The venue: a warehouse tournament hall with a show court, practice courts, stands with a crowd that cheers long rallies, ad boards, umpire's chair, trusses and lights |
@@ -32,12 +32,15 @@ Same setup as Crates and Tilecraft (Vite, `base: './'`, the build-time service w
 | `src/render/feather.ts`, `src/render/shuttle.glb` | The parts both 3D shuttles are built from (feather, quill, thread, cork, band), with their materials and the dye that climbs a feather. Rebuild the model with `scripts/shuttle.py` in Blender |
 | `src/render/shuttleHome.ts` | The scrolling home's 3D shuttle: a pose and a dyed feather for each option, and the spring that follows the scroll |
 | `src/render/athlete.ts`, `src/render/strokes.ts` | The players (Character page: Tour pro, Smasher, Operator, Sprinter, Wall or Ace). Picking one casts the others as partner and opponents. Each is a skinned model in `public/models/` with a clip for each stroke. `strokes.ts` lines each clip's contact up with the hit, and the racket arm is bent to meet the shuttle. |
+| `src/render/outfit.ts`, `src/render/parts.json` | Dresses a player in the shop's gear: dyes the shirt, shorts, socks and shoes with patterns, and builds the rackets. `parts.json` says which part each point of a model is on; run `npx tsx scripts/outfit-parts.ts` whenever a player model changes |
+| `src/render/fitting.ts` | The shop's player: turn with a swipe, zoom with a pinch or the wheel, double tap to reset |
 | `src/render/motion.ts` | How a player is really moving, for the legs and the lean, so nobody runs on the spot |
 | `src/render/people.ts` | The crowd, umpire and referee: eight low-poly people as instanced meshes, with arms raised in the vertex shader |
 | `src/render/textures.ts` | Court mats, concrete, maple planks, cladding, windows, boards, feathers and net mesh, drawn on canvases at start-up. The Textured court (Court in Settings, or `?floor=plain` for the older one) lays shading baked in Blender over them: `public/court/`, made by `scripts/court.py` |
 | `src/render/style.ts` | The art-style feature flag: Polished (default) or Classic; also the venue and player choices |
 | `src/ui/input.ts` | Split-screen touch: floating joystick, double-tap dash, swipe capture. WASD or arrows on a keyboard |
-| `src/ui/roster.ts` | The characters (summary, stats) and venues offered on the Character and Format pages; prices would go here |
+| `src/ui/roster.ts` | The characters (summary, stats) and venues offered on the Character and Format pages |
+| `src/ui/shop.ts`, `src/ui/shopPage.ts` | The shop (Shop in Settings, on by default, or `?shop=off`): what it sells, coins, what you own and wear (kept on the device), and its page. Boosts are points on the stat bars and always cost something elsewhere. The pictures are in `public/img/shop` |
 | `src/ui/home.ts` | The scrolling home: `HOME_OPTIONS`, the words, the dots and arrow, and the hint that there is more below |
 | `src/ui/record.ts` | Your record: `Tally` follows a match through its events and `addMatch` adds it when it finishes (a match you quit doesn't count). Running totals, the last ten results and where the last 40 of each shot went, kept in localStorage (`shuttl.record.v1`). Also the play styles |
 | `src/ui/help.ts`, `src/ui/helpClips.ts` | How to play: a sheet of cards over home or the pause menu, closed by a swipe down. The clips (`public/help`) were filmed from the game; `helpClips.ts` holds where the shuttle and players are in each frame, so the thumb, ring and labels can be drawn on top. Re-film both together |

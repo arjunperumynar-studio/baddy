@@ -12,6 +12,10 @@ export interface PlayerStats {
   speed: number;
   /** Stamina pool and recovery: a higher value tires more slowly. */
   stamina: number;
+  /** How forgiving the timing is: a higher value widens a person's hit window and Perfect band. */
+  timing: number;
+  /** How true shots fly when the timing is off. */
+  aim: number;
 }
 
 export type GearSlot = 'racket' | 'shoes' | 'shirt' | 'shorts' | 'strings' | 'grip';
@@ -33,7 +37,7 @@ export interface Profile {
   gear: Partial<Record<GearSlot, Gear>>;
 }
 
-export const BASE_STATS: PlayerStats = { power: 1, speed: 1, stamina: 1 };
+export const BASE_STATS: PlayerStats = { power: 1, speed: 1, stamina: 1, timing: 1, aim: 1 };
 
 export function defaultProfile(name = 'Player'): Profile {
   return { name, stats: { ...BASE_STATS }, gear: {} };

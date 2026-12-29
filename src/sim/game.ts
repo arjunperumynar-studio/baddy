@@ -235,6 +235,8 @@ const lofted = (k: ShotKey) => k === 'clear' || k === 'lift' || k === 'serveLong
 
 /** Below this much stamina (of 100) a player is slower, and a human's timing window is tighter. */
 export const TIRED = 30;
+/** How much a stat's change is felt: 0.1 more timing is a window 20% wider, and 0.1 more aim is 30% less spread. */
+const TIMING_GEAR = 2, AIM_GEAR = 3;
 
 export class Game {
   t = 0;
@@ -357,8 +359,12 @@ export class Game {
   /** The early side without tolerance: the soonest before the ideal moment that the racket meets the shuttle. */
   private strikeFrom(pl: Player) { return this.level.window * EARLY * this.focus(pl); }
 
-  /** Tired players have a tighter timing window. */
-  private focus(pl: Player) { return pl.stamina < TIRED ? 0.8 : 1; }
+  /** How wide a player's timing window is: tighter when tired, wider with forgiving gear. */
+  private focus(pl: Player) { return (pl.stamina < TIRED ? 0.8 : 1) * (1 + (pl.stats.timing - 1) * TIMING_GEAR); }
+
+  /** The late side of your window and the Perfect band, seconds, as they are right now. */
+  get lateWindow() { return this.level.window * this.focus(this.me); }
+  get perfectWindow() { return this.level.perfect * this.focus(this.me); }
 
   /** Plays the swings that shot tolerance let in early, once the shuttle has come close enough. */
   private strikeEarly(pl: Player) {
@@ -673,7 +679,7 @@ export class Game {
     // Off-centre timing: a little spread near the middle of the window; towards its edges the shot
     // wobbles (early goes long and pulled, late falls short and pushed), and right at the edge it
     // can come off the frame entirely.
-    const spread = perfect ? 0 : q < 0.4 ? q : q * 1.7;
+    const spread = (perfect ? 0 : q < 0.4 ? q : q * 1.7) * Math.max(0, 1 - (pl.stats.aim - 1) * AIM_GEAR);
     const way = Math.sign(dt);
     let tx = aimX + (this.rand() - 0.5) * 1.3 * spread - way * q * q * 0.9 * s;
     let tz = depth * (1 - 0.08 * spread - way * 0.14 * q * q) + (this.rand() - 0.5) * 0.9 * spread;

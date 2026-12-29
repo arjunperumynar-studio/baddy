@@ -11,6 +11,7 @@ import type { SwingKind } from '../sim/game';
 import { STROKES, strokeAt, type Stroke } from './strokes';
 import type { AthleteId } from './style';
 import { Motion } from './motion';
+import { Wardrobe, type Outfit } from './outfit';
 
 export interface Pose {
   x: number; z: number; vx: number; vz: number;
@@ -65,7 +66,7 @@ export async function loadAthlete(id: AthleteId, small: boolean): Promise<Athlet
       m.map = halve(m.map); m.normalMap = halve(m.normalMap);
     });
   }
-  return new Athlete(gltf.scene, gltf.animations);
+  return new Athlete(gltf.scene, gltf.animations, id);
 }
 
 export class Athlete {
@@ -100,6 +101,8 @@ export class Athlete {
   private sweet = new THREE.Vector3();
   /** Where each stroke's own contact is, in the body's frame. */
   private natural = new Map<Stroke, THREE.Vector3>();
+  /** Made the first time they wear something of the shop's, so everyone else keeps a plain material. */
+  private wardrobe: Wardrobe | null = null;
   /** The blob under their feet. */
   readonly shadow: THREE.Mesh;
   private a = new THREE.Vector3();
@@ -109,7 +112,7 @@ export class Athlete {
   private q = new THREE.Quaternion();
   private qp = new THREE.Quaternion();
 
-  constructor(scene: THREE.Object3D, clips: THREE.AnimationClip[]) {
+  constructor(scene: THREE.Object3D, clips: THREE.AnimationClip[], private id: AthleteId) {
     scene.traverse((o) => {
       this.bones.set(o.name, o);
       if (!(o instanceof THREE.SkinnedMesh)) return;
@@ -178,6 +181,19 @@ export class Athlete {
     this.q.setFromAxisAngle(this.c.copy(axis).applyQuaternion(this.qp.invert()), angle);
     bone.quaternion.premultiply(this.q);
     bone.updateMatrixWorld(true);
+  }
+
+  /** Puts on gear from the shop; an empty outfit is the character as they came. */
+  wear(outfit: Outfit) {
+    if (!this.wardrobe && !outfit.kit && !outfit.shoes && !outfit.racket) return;
+    this.wardrobe ??= new Wardrobe(this.id, this.bone('smasher') as THREE.SkinnedMesh, this.bone('strings') as THREE.SkinnedMesh, this.bone('wrist.R'));
+    this.wardrobe.wear(outfit);
+  }
+
+  /** Stands ready to play, on the spot: racket up, for the shop. */
+  stand(dt: number) {
+    this.ready.setEffectiveWeight(1).time = (this.ready.time + dt) % this.ready.getClip().duration;
+    this.mixer.update(0);
   }
 
   stroll(step: number, dt: number) {

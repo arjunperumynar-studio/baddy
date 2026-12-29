@@ -113,7 +113,7 @@ describe('a human with an AI partner', () => {
 describe('player stats and gear', () => {
   it('defaults to 1 and adds gear on top, within bounds', () => {
     const p = defaultProfile('You');
-    expect(effectiveStats(p)).toEqual({ power: 1, speed: 1, stamina: 1 });
+    expect(effectiveStats(p)).toEqual({ power: 1, speed: 1, stamina: 1, timing: 1, aim: 1 });
     p.gear.racket = { id: 'r1', name: 'Heavy head', slot: 'racket', mods: { power: 0.1, speed: -0.05 } };
     p.gear.shoes = { id: 's1', name: 'Court grip', slot: 'shoes', mods: { speed: 0.9 } };
     const s = effectiveStats(p);

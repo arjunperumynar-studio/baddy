@@ -54,6 +54,7 @@
         <div class="home-cards">
           <button class="card" data-go="player"><img id="homePlayer" alt="" /><span><small>Character</small><b id="homePlayerName"></b></span></button>
           <button class="card" data-go="match"><img id="homeVenue" alt="" /><span><small>Format</small><b id="homeMatch"></b></span></button>
+          <button class="card shop-card" id="homeShop" data-go="shop"><i class="shop-pic" aria-hidden="true"></i><span><small>Shop</small><b id="homeCoins"></b></span></button>
         </div>
         <div class="home-main">
           <button class="round" data-go="how" aria-label="How to play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9.2a3 3 0 1 1 4.3 2.7c-.8.4-1.3 1-1.3 1.9v.4M12 17.6h0" /></svg></button>
@@ -108,6 +109,23 @@
         </div>
       </div>
     </section>
+    <section id="shop" class="page" hidden>
+      <div class="shop-stage">
+        <div id="shopWord" aria-hidden="true"></div>
+        <div id="shopStand"></div>
+        <div id="shopBird" aria-hidden="true"></div>
+        <p id="shopNote" role="status"></p>
+        <p id="shopHint">Swipe to turn, pinch to zoom</p>
+        <header><button class="icon-btn" data-go="menu" aria-label="Back to home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button><h2 class="sr">Shop</h2><div id="shopCoins" role="status"></div></header>
+        <dl id="shopStats" aria-label="Stats"></dl>
+      </div>
+      <div class="shop-shelf">
+        <div id="shopTabs" role="group" aria-label="What to look at"></div>
+        <div id="shopRail"></div>
+        <div class="shop-item"><div aria-live="polite"><h3 id="shopName"></h3><p id="shopAbout"></p><p id="shopPoints"></p></div><button id="shopBuy"></button></div>
+      </div>
+      <svg width="0" height="0" aria-hidden="true"><symbol id="coin" viewBox="0 0 18 18"><circle cx="9" cy="9" r="8" fill="#ffcf6e" stroke="#b97d14" stroke-width="1.3" /><path d="M6 6.2l3 6.2 3-6.2M9 5.4v7" fill="none" stroke="#7d5209" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" /></symbol></svg>
+    </section>
     <section id="match" class="page" hidden>
       <header class="topbar"><button class="icon-btn" data-go="menu" aria-label="Back to home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button><h2>Format</h2><span></span></header>
       <div class="page-in">
@@ -136,6 +154,7 @@
         <div class="group">
           <div class="row"><label>Zoom</label><div class="seg" data-key="zoom"><button id="zoomOut" data-v="-1" aria-label="Zoom out">&minus;</button><button id="zoomPct" data-v="reset" aria-label="Zoom, tap to reset to 100%" aria-live="polite">100%</button><button id="zoomIn" data-v="1" aria-label="Zoom in">+</button></div></div>
           <div class="row between"><label>Home screen</label><div class="seg" data-key="home"><button data-v="shuttle">Shuttle</button><button data-v="court">Court</button></div></div>
+          <div class="row between"><label>Shop<small>Gear and its boosts</small></label><div class="seg" data-key="shop"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
           <div class="row between"><label>Court</label><div class="seg" data-key="floor"><button data-v="textured">Textured</button><button data-v="plain">Plain</button></div></div>
           <div class="row between"><label>Art style</label><div class="seg" data-key="look"><button data-v="polished">Polished</button><button data-v="classic">Classic</button></div></div>
         </div>
@@ -185,6 +204,7 @@
     <section id="result" class="panel" hidden>
       <h2 id="resTitle"></h2>
       <div id="resStats"></div>
+      <p id="resCoins" hidden></p>
       <div class="buttons"><button id="again" class="primary">Rematch</button><button id="toMenu">Menu</button></div>
     </section>
     <script type="module" src="/src/main.ts"></script>
