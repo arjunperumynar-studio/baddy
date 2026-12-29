@@ -1,11 +1,9 @@
 import { readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { VENUES } from '../src/render/style';
-import { Game } from '../src/sim/game';
 import { SHOTS, type ShotKey } from '../src/sim/shots';
 import { CLIPS, LOOPS } from '../src/ui/clips';
 import { applauseFor, chatter, clipsFor, strokeFor, touchFor } from '../src/ui/courtside';
-import { rng } from './rng';
 
 describe('courtside sounds', () => {
   it('has a recording for every clip, and the clips each venue needs', () => {
@@ -29,15 +27,5 @@ describe('courtside sounds', () => {
     expect(chatter(false, 9)).toBe(1);
     for (let n = 1; n < 30; n++) expect(chatter(true, n)).toBeLessThanOrEqual(chatter(true, n - 1));
     expect([2, 8, 20].map(applauseFor)).toEqual(['polite', 'warm', 'roar']);
-  });
-});
-
-describe('match point', () => {
-  it('is when the next point could end the match', () => {
-    const g = new Game({ points: 11, difficulty: 'standard', lefty: false }, rng(1));
-    for (const [p, a, is] of [[0, 0, false], [9, 9, false], [10, 4, true], [4, 10, true], [10, 10, false], [11, 10, true], [14, 14, true]] as const) {
-      g.score = { p, a };
-      expect(g.matchPoint, `${p}-${a}`).toBe(is);
-    }
   });
 });

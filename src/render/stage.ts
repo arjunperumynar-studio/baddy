@@ -4,8 +4,8 @@
  * the match, while the page is open.
  */
 import * as THREE from 'three';
-import type { Avatar } from './figure';
-import type { PlayerLook } from './style';
+import type { Athlete } from './athlete';
+import type { AthleteId } from './style';
 
 /** Brisk, and never longer than this however wide the screen is. */
 const WALK = 2.3, LONGEST = 0.95;
@@ -13,14 +13,12 @@ const WALK = 2.3, LONGEST = 0.95;
 const MARGIN = 0.75;
 /** Space around a standing player, metres. */
 const TALL = 2.24, WIDE = 1.5;
-/** The cartoon has less detail to show and a big head, so it stands a little smaller. */
-const CARTOON = 0.7;
 /** Turned to the camera. A quarter turn either side of it walks across. */
 const FRONT = Math.PI;
 
 interface Actor {
-  id: PlayerLook;
-  avatar: Avatar;
+  id: AthleteId;
+  athlete: Athlete;
   holder: THREE.Group;
   yaw: number;
   /** Where they are going: the middle, or off to one side. */
@@ -37,14 +35,14 @@ export class Stage {
   private camera = new THREE.PerspectiveCamera(20, 1, 0.1, 60);
   private backdrop = new THREE.Color();
   private tint = new THREE.Color();
-  private ready = new Map<PlayerLook, Promise<Avatar>>();
+  private ready = new Map<AthleteId, Promise<Athlete>>();
   private actors: Actor[] = [];
-  private wanted: PlayerLook | null = null;
+  private wanted: AthleteId | null = null;
   private shadow = softShadow();
   private half = 1.5;
 
   /** `make` builds a character; `region` says which part of the screen they stand in. */
-  constructor(private make: (id: PlayerLook) => Promise<Avatar>, private region: () => Region, tint: string) {
+  constructor(private make: (id: AthleteId) => Promise<Athlete>, private region: () => Region, tint: string) {
     this.backdrop.set(tint); this.tint.set(tint);
     this.scene.background = this.backdrop;
     this.scene.add(new THREE.HemisphereLight(0xfffaf5, 0xf0dfe0, 2.0));
@@ -56,7 +54,7 @@ export class Stage {
   }
 
   /** Loads a character ahead of time, so they can walk straight on. */
-  load(id: PlayerLook) {
+  load(id: AthleteId) {
     let p = this.ready.get(id);
     if (!p) {
       p = this.make(id).then((a) => {
@@ -75,9 +73,9 @@ export class Stage {
    * Brings a character to the middle. `way` is the direction everyone walks: -1 left, 1 right, 0 to
    * be standing there already. The last one asked for wins; rejects if they can't be loaded.
    */
-  async show(id: PlayerLook, way: -1 | 0 | 1, tint: string) {
+  async show(id: AthleteId, way: -1 | 0 | 1, tint: string) {
     this.wanted = id;
-    const avatar = await this.load(id);
+    const athlete = await this.load(id);
     if (this.wanted !== id) return;
     this.tint.set(tint);
     if (this.still) way = 0;
@@ -86,11 +84,10 @@ export class Stage {
     const back = this.actors.find((a) => a.id === id);
     if (back) { back.leaving = 0; return; }
     const holder = new THREE.Group();
-    holder.add(avatar.root);
-    if (id === 'cartoon') holder.scale.setScalar(CARTOON);
+    holder.add(athlete.root);
     holder.position.x = way ? -way * (this.half + MARGIN) : 0;
     this.scene.add(holder);
-    this.actors.push({ id, avatar, holder, yaw: FRONT + way * Math.PI / 2, leaving: 0, speed: way ? WALK : 0 });
+    this.actors.push({ id, athlete, holder, yaw: FRONT + way * Math.PI / 2, leaving: 0, speed: way ? WALK : 0 });
   }
 
   /** True while anyone is still on their way. */
@@ -127,7 +124,7 @@ export class Stage {
       const step = Math.min(Math.abs(gap), a.speed * dt);
       a.holder.position.x += way * step;
       a.holder.rotation.y = a.yaw;
-      a.avatar.stroll(step / a.holder.scale.x, dt);
+      a.athlete.stroll(step, dt);
       if (a.leaving && Math.abs(gap) <= step + 1e-4) {
         this.scene.remove(a.holder);
         this.actors.splice(this.actors.indexOf(a), 1);

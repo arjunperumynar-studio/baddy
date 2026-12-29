@@ -4,7 +4,7 @@
  * arena.ts.
  */
 import * as THREE from 'three';
-import { MAT_L, MAT_W, brandTexture } from './textures';
+import { FAR_END, MAT_W, brandTexture } from './textures';
 import {
   brickTexture, deckTexture, facadeTexture, frondTexture, glassTexture, glowTexture, hillsTexture, lanternTexture,
   leafTexture, paverTexture, sandTexture, seaTexture, skyTexture, stripeTexture, tileTexture,
@@ -14,7 +14,6 @@ export interface StandOpts { rows: number; w: number; z0: number; depth: number;
 export interface VenueBuild { sky: number; fog: [number, number]; stands: StandOpts; update?: (t: number, excite: number) => void }
 
 const lam = (color: number, map?: THREE.Texture) => new THREE.MeshLambertMaterial({ color, map: map ?? null });
-const FAR_Z = -MAT_L / 2;
 
 function dome(g: THREE.Group, map: THREE.Texture) {
   const m = new THREE.Mesh(new THREE.SphereGeometry(95, 40, 20), new THREE.MeshBasicMaterial({ map, side: THREE.BackSide, fog: false, depthWrite: false }));
@@ -108,7 +107,7 @@ export function glasshouse(g: THREE.Group): VenueBuild {
   banner(g, 14, 2, 0, 9.5, z0 + 0.2);
   g.add(new THREE.HemisphereLight(0xfff1e6, 0xe8c9b8, 1.25));
   const sun = new THREE.DirectionalLight(0xffe6cc, 1.2); sun.position.set(-10, 16, -8); g.add(sun);
-  return { sky: 0xffe3d4, fog: [40, 95], stands: { rows: 7, w: 14, z0: FAR_Z - 2.2, depth: 0.85, rise: 0.46, colors: [0xfffaf5, 0xd6efe2], rail: 0xfffaf5 } };
+  return { sky: 0xffe3d4, fog: [40, 95], stands: { rows: 7, w: 14, z0: FAR_END - 2.2, depth: 0.85, rise: 0.46, colors: [0xfffaf5, 0xd6efe2], rail: 0xfffaf5 } };
 }
 
 // ------------------------------------------------------------------ Lantern night
@@ -171,7 +170,7 @@ export function lantern(g: THREE.Group): VenueBuild {
   banner(g, 12, 1.6, 0, 6.2, -19.05, '#fff5ee');
   return {
     sky: 0x4b3d78, fog: [45, 110],
-    stands: { rows: 6, w: 13, z0: FAR_Z - 2.2, depth: 0.85, rise: 0.46, colors: [0xa9805f, 0x8f6a4f], rail: 0x3b2f4a },
+    stands: { rows: 6, w: 13, z0: FAR_END - 2.2, depth: 0.85, rise: 0.46, colors: [0xa9805f, 0x8f6a4f], rail: 0x3b2f4a },
     update: (t, excite) => glows.forEach((s, i) => s.scale.setScalar(2.1 + Math.sin(t * 3 + i * 1.7) * 0.12 + excite * 0.8)),
   };
 }
@@ -239,7 +238,7 @@ export function rooftop(g: THREE.Group): VenueBuild {
   banner(g, 12, 1.6, 0, 3.4, rz - roofL / 2 + 0.3);
   g.add(new THREE.HemisphereLight(0xf4efff, 0xd9cfc9, 1.2));
   const sun = new THREE.DirectionalLight(0xfff2e0, 1.15); sun.position.set(12, 16, 6); g.add(sun);
-  return { sky: 0xeee6f6, fog: [50, 110], stands: { rows: 6, w: 13, z0: FAR_Z - 2.2, depth: 0.85, rise: 0.46, colors: [0xd9d0ff, 0xb8a4f0], rail: 0x75648a } };
+  return { sky: 0xeee6f6, fog: [50, 110], stands: { rows: 6, w: 13, z0: FAR_END - 2.2, depth: 0.85, rise: 0.46, colors: [0xd9d0ff, 0xb8a4f0], rail: 0x75648a } };
 }
 
 // ------------------------------------------------------------------ Seaside pavilion
@@ -252,7 +251,7 @@ export function seaside(g: THREE.Group): VenueBuild {
   ground(g, lam(0xffffff, deckTexture(['#e9c9a0', '#e2bf94', '#edd0aa', '#dcb88c'])), 20, 28, 0, -2);
   // The pavilion over the stands: posts, a striped awning and a scalloped valance.
   const ink = lam(0x3b2f4a);
-  const zf = FAR_Z - 1.8, zb = FAR_Z - 8.8, top = 6.4;
+  const zf = FAR_END - 1.8, zb = FAR_END - 8.8, top = 6.4;
   for (const x of [-8, 8]) for (const z of [zf, zb]) box(g, ink, 0.25, top, 0.25, x, top / 2, z);
   const stripes = stripeTexture('#ffb3a7', '#fffaf5', 12);
   const roof = box(g, [lam(0xfffaf5), lam(0xfffaf5), lam(0xffffff, stripes), lam(0xffffff, stripes), lam(0xfffaf5), lam(0xfffaf5)], 16.5, 0.25, 8, 0, top + 0.6, (zf + zb) / 2);
@@ -297,7 +296,7 @@ export function seaside(g: THREE.Group): VenueBuild {
   const sunL = new THREE.DirectionalLight(0xfff0d8, 1.2); sunL.position.set(14, 18, -10); g.add(sunL);
   return {
     sky: 0xfff0e2, fog: [50, 120],
-    stands: { rows: 6, w: 14, z0: FAR_Z - 2.2, depth: 0.85, rise: 0.42, colors: [0xfffaf5, 0xffd9cc], rail: 0x3b2f4a },
+    stands: { rows: 6, w: 14, z0: FAR_END - 2.2, depth: 0.85, rise: 0.42, colors: [0xfffaf5, 0xffd9cc], rail: 0x3b2f4a },
     update: (t) => { sea.offset.set(t * 0.004, t * 0.012); },
   };
 }

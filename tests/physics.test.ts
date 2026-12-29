@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COURT, TERMINAL, fly, solveLaunch, speed, v3 } from '../src/sim/physics';
+import { COURT, TERMINAL, fly, repace, solveLaunch, speed, v3 } from '../src/sim/physics';
 import { SHOTS, type ShotKey } from '../src/sim/shots';
 
 describe('shuttle flight', () => {
@@ -48,5 +48,22 @@ describe('solveLaunch', () => {
     const f = fly(from, v);
     expect(f.apex).toBeGreaterThan(5);
     expect(f.time).toBeGreaterThan(1.4);
+  });
+});
+
+describe('repace', () => {
+  const from = v3(0.4, 2.4, 5.5), aim = (depth: number) => ({ x: -1.5, z: -depth });
+  it('softens a smash without putting it in the net or moving where it lands', () => {
+    const v = solveLaunch(from, aim(3.4), SHOTS.smash.angle), soft = repace(from, aim(3.4), SHOTS.smash.angle, v, 0.86);
+    const f = fly(from, soft);
+    expect(speed(soft)).toBeLessThanOrEqual(speed(v) * 0.86);
+    expect(f.netY!).toBeGreaterThan(COURT.netH);
+    expect(-f.land.z).toBeCloseTo(3.4, 0);
+  });
+  it('hits harder without sending a good smash over the back line', () => {
+    const v = solveLaunch(from, aim(5.6), SHOTS.smash.angle), hard = repace(from, aim(5.6), SHOTS.smash.angle, v, 1.44);
+    expect(speed(hard)).toBeGreaterThan(speed(v) * 1.2);
+    expect(-fly(from, hard).land.z).toBeLessThan(COURT.halfL);
+    expect(fly(from, hard).netY!).toBeGreaterThan(COURT.netH);
   });
 });

@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="opening">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-    <meta name="theme-color" content="#ffb3a7" />
+    <meta name="theme-color" content="#3b2f4a" />
     <meta name="color-scheme" content="light" />
     <meta name="description" content="Arcade badminton for the phone, in a warehouse tournament hall. One thumb moves, one thumb swings." />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -11,25 +11,26 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Shuttl" />
     <link rel="manifest" href="./manifest.webmanifest" />
-    <link rel="preload" href="./fonts/dm-serif-display.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./fonts/young-serif.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png" />
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <!-- Coming back from a reload that a setting asked for: straight to the page, without the opening. -->
+    <script>try { if (sessionStorage.getItem('shuttl.page')) document.documentElement.className = 'reopening'; } catch { /* no storage */ }</script>
     <title>Shuttl</title>
     <meta name="claude:search" content="Shuttl is an arcade badminton game for the phone, played in portrait or landscape against a computer opponent on a 3D pastel tournament court. The left thumb runs with an invisible joystick and the right thumb swipes to play clears, drops, smashes, drives and net shots, timed to a shrinking ring. Singles, or doubles with a computer partner against two computer players. Rally point scoring to 11, 15 or 21 with three difficulty levels. A badminton sports game." />
   </head>
   <body>
-    <div id="splash" aria-hidden="true"></div>
+    <div id="splash" aria-hidden="true"><!-- splash --></div>
     <canvas id="gl"></canvas>
     <canvas id="fx"></canvas>
     <div id="touch"></div>
     <div id="hud" hidden>
-      <button id="pause" aria-label="Pause">II</button>
-      <button id="helpBtn" aria-label="Help">?</button>
-      <div class="meter" id="stamina"><span>Stamina</span><i><b></b></i></div>
-      <div id="score"><span id="sp">0</span><em id="srvp"></em><small>YOU</small><small>CPU</small><em id="srva"></em><span id="sa">0</span></div>
-      <div class="meter right" id="rush"><span>Rush</span><i><b></b></i></div>
+      <button id="pause" aria-label="Pause"><svg viewBox="0 0 44 44" aria-hidden="true"><path d="M20 31l-1.6-15.5L15.4 13l-2.4 3.2L16 31zM24 31l1.6-15.5 3-2.5 2.4 3.2L28 31z" /></svg></button>
+      <div id="rush"><span>Rush</span><i><b></b></i></div>
       <div id="rally"></div>
       <div id="callout"></div>
+      <div id="ready" hidden></div>
       <div id="hint"><i>?</i><span id="hintText"></span></div>
       <div id="power">
         <div class="pw-top"><b id="pwShot"></b><span id="pwTime"></span></div>
@@ -62,8 +63,8 @@
       </nav>
     </section>
     <section id="player" class="page" hidden>
+      <header class="topbar"><button class="icon-btn" data-go="menu" aria-label="Back to home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button><h2>Character</h2><span></span></header>
       <div class="page-in">
-        <header class="topbar"><button class="icon-btn" data-go="menu" aria-label="Back to home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button><h2>Character</h2><span></span></header>
         <div class="stand" id="stand">
           <button class="icon-btn" id="prevPlayer" aria-label="Previous player"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
           <p class="note" id="playerNote" role="status"></p>
@@ -76,9 +77,9 @@
       </div>
     </section>
     <section id="profile" class="page" hidden>
+      <header class="topbar"><button class="icon-btn" data-go="menu" aria-label="Back to home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button><h2>Profile</h2><span></span></header>
       <div class="page-in">
         <div class="hero">
-          <header class="topbar"><button class="icon-btn" data-go="menu" aria-label="Back to home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button><h2>Profile</h2><span></span></header>
           <div class="style"><h3 id="styleName"></h3><p id="styleAbout"></p></div>
           <div class="shuttle"><div id="feathers" role="img"></div><div id="fanLabels" aria-hidden="true" hidden></div><button id="flip" class="soft" hidden>Open out</button></div>
         </div>
@@ -93,8 +94,8 @@
       </div>
     </section>
     <section id="shots" class="page" hidden>
+      <header class="topbar"><button class="icon-btn" data-go="menu" aria-label="Back to profile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button><h2>Shots</h2><span></span></header>
       <div class="page-in">
-        <header class="topbar"><button class="icon-btn" data-go="menu" aria-label="Back to profile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button><h2>Shots</h2><span></span></header>
         <div class="one"><div><h3 id="oneName"></h3><p id="onePlayed"></p></div><strong id="oneShare"></strong></div>
         <div class="map">
           <svg id="court" viewBox="0 0 390 346" role="img"></svg>
@@ -108,8 +109,8 @@
       </div>
     </section>
     <section id="match" class="page" hidden>
+      <header class="topbar"><button class="icon-btn" data-go="menu" aria-label="Back to home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button><h2>Format</h2><span></span></header>
       <div class="page-in">
-        <header class="topbar"><button class="icon-btn" data-go="menu" aria-label="Back to home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button><h2>Format</h2><span></span></header>
         <div class="group">
           <div class="row"><label>Mode</label><div class="seg" data-key="format"><button data-v="singles">Singles</button><button data-v="doubles">Doubles</button></div></div>
           <div class="row"><label>Opponent</label><div class="seg" data-key="difficulty"><button data-v="casual">Casual</button><button data-v="standard">Standard</button><button data-v="pro">Pro</button></div></div>
@@ -120,12 +121,13 @@
       </div>
     </section>
     <section id="settings" class="page" hidden>
+      <header class="topbar"><button class="icon-btn" data-go="menu" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button><h2>Settings</h2><span></span></header>
       <div class="page-in">
-        <header class="topbar"><button class="icon-btn" data-go="menu" aria-label="Back to home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button><h2>Settings</h2><span></span></header>
         <h3>Controls</h3>
         <div class="group">
           <div class="row"><label>Racket hand</label><div class="seg" data-key="lefty"><button data-v="false">Right</button><button data-v="true">Left</button></div></div>
-          <div class="row"><label>Sensitivity</label><div class="seg" data-key="sensitivity"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button></div></div>
+          <div class="row"><label>Running sensitivity</label><div class="seg" data-key="sensitivity"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button></div></div>
+          <div class="row"><label>Shot tolerance<small>Early swings</small></label><div class="seg" data-key="tolerance"><button data-v="0">0</button><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button></div></div>
           <div class="row"><label>Return to centre<small>Walk back to base after each shot</small></label><button class="switch" role="switch" data-key="autoCentre" aria-label="Return to centre"><i></i></button></div>
           <div class="row"><label>Haptic feedback<small id="hapticsNone" hidden>Not available in this browser</small></label><button class="switch" role="switch" data-key="haptics" aria-label="Haptic feedback"><i></i></button></div>
           <div class="row"><label>Sounds</label><div class="seg" data-key="sounds"><button data-v="court">Courtside</button><button data-v="classic">Classic</button></div></div>
@@ -133,33 +135,52 @@
         <h3>Display</h3>
         <div class="group">
           <div class="row"><label>Zoom</label><div class="seg" data-key="zoom"><button id="zoomOut" data-v="-1" aria-label="Zoom out">&minus;</button><button id="zoomPct" data-v="reset" aria-label="Zoom, tap to reset to 100%" aria-live="polite">100%</button><button id="zoomIn" data-v="1" aria-label="Zoom in">+</button></div></div>
-          <div class="row"><label>Home screen</label><div class="seg" data-key="home"><button data-v="shuttle">Shuttle</button><button data-v="court">Court</button></div></div>
-          <div class="row"><label>Characters</label><div class="seg" data-key="cast"><button data-v="3d">3D</button><button data-v="cartoon">Cartoon</button></div></div>
-          <div class="row"><label>Court</label><div class="seg" data-key="floor"><button data-v="textured">Textured</button><button data-v="plain">Plain</button></div></div>
-          <div class="row"><label>Art style</label><div class="seg" data-key="look"><button data-v="polished">Polished</button><button data-v="classic">Classic</button></div></div>
+          <div class="row between"><label>Home screen</label><div class="seg" data-key="home"><button data-v="shuttle">Shuttle</button><button data-v="court">Court</button></div></div>
+          <div class="row between"><label>Court</label><div class="seg" data-key="floor"><button data-v="textured">Textured</button><button data-v="plain">Plain</button></div></div>
+          <div class="row between"><label>Art style</label><div class="seg" data-key="look"><button data-v="polished">Polished</button><button data-v="classic">Classic</button></div></div>
         </div>
       </div>
     </section>
-    <section id="how" class="sheet" hidden>
-      <h2>How to play</h2>
-      <p><b>Move:</b> touch anywhere on the <span class="side-move">left</span> half and drag. Double-tap there to dash back to base, or turn on Return to centre in Settings to walk back after each shot.</p>
-      <p><b>Hit:</b> swipe on the <span class="side-hit">right</span> half as the ring around the shuttle closes. Gold is a Perfect hit. Swinging a touch early is safer than late.</p>
-      <table>
-        <tr><td>Long swipe up</td><td>Clear (overhead) or lift (low)</td></tr>
-        <tr><td>Short swipe up</td><td>Drop (overhead) or net shot (low)</td></tr>
-        <tr><td>Fast swipe down</td><td>Smash, net kill at the tape, block when low</td></tr>
-        <tr><td>Swipe sideways</td><td>Drive</td></tr>
-      </table>
-      <p>You can meet the shuttle from any side: overhead, forehand, backhand or underarm are picked from where it is. Tilt a swipe left or right to aim. Meet the shuttle high to attack; if it drops below your waist you can only defend. Let shots that are going out fall.</p>
-      <p>The ring on the floor shows where the shuttle will land: lime when it's in, coral when it's going out. Play holding the phone either way: the view follows when you turn it. Zoom is in Settings.</p>
-      <p><b>Listen to the hit:</b> the crisper it cracks, the better you timed it. A dull, woody knock is a mishit.</p>
-      <p><b>Doubles:</b> you and a computer partner against two computer players, on the wide doubles court. Serve from your right court when your side's score is even, left when odd, to the player diagonally opposite; a doubles serve must land past the front service line and before the inner back line. Win a point on your serve and you switch courts and serve again; lose it and the serve passes over. After a lift your pair defends side by side; when you can hit down, one of you takes the net and the other the back. Your partner takes the shuttles nearer to them, but you can always step in.</p>
-      <p><b>Keyboard:</b> WASD or arrows to move, drag with the mouse on the right half to hit.</p>
-      <div class="buttons"><button id="howBack" class="primary">Got it</button></div>
+    <p id="waiting" role="status" hidden></p>
+    <section id="how" role="dialog" aria-modal="true" aria-label="How to play" tabindex="-1" hidden>
+      <div class="veil"></div>
+      <div class="sheet">
+        <div class="grab"></div>
+        <button class="shut" id="howBack" aria-label="Close"><i><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" /></svg></i></button>
+        <div class="cards">
+          <article data-clips="move"><div class="pic"></div><div class="txt"><h2>Run with your <span class="side-move">left</span> thumb</h2>
+            <p>Touch anywhere on the <span class="side-move">left</span> half and drag. <b>Double-tap</b> to dash back to the middle.</p>
+            <p class="keys">On a keyboard, use WASD or the arrows.</p></div></article>
+          <article data-clips="hit"><div class="pic"></div><div class="txt"><h2>Swipe as the ring closes</h2>
+            <p>Swipe on the <span class="side-hit">right</span> half when the ring meets the shuttle. <b>Gold is Perfect.</b> A touch early is safer than late.</p></div></article>
+          <article data-clips="clear drop smash drive"><div class="pic"></div><div class="txt"><h2>Four swipes, four shots</h2>
+            <div class="moves">
+              <button data-clip="clear"><svg viewBox="0 0 30 34" aria-hidden="true"><path d="M15 31V4M7 12l8-8 8 8" /></svg><span><strong>Clear</strong><small>Long swipe up</small></span></button>
+              <button data-clip="drop"><svg viewBox="0 0 30 34" aria-hidden="true"><path d="M15 25V12M8.5 18l6.5-6.5 6.5 6.5" /></svg><span><strong>Drop</strong><small>Short swipe up</small></span></button>
+              <button data-clip="smash"><svg viewBox="0 0 30 34" aria-hidden="true"><path d="M15 3v27M7 22l8 8 8-8" /></svg><span><strong>Smash</strong><small>Swipe down</small></span></button>
+              <button data-clip="drive"><svg viewBox="0 0 30 34" aria-hidden="true"><path d="M2 17h26M20 9l8 8-8 8" /></svg><span><strong>Drive</strong><small>Swipe sideways</small></span></button>
+            </div>
+            <p>Tilt a swipe to aim. Meet the shuttle high to attack. Below your waist, the same swipes only defend.</p></div></article>
+          <article data-clips="in out"><div class="pic"></div><div class="txt"><h2>Watch the ring on the floor</h2>
+            <p>It shows where the shuttle will land. <b>Green</b> is in, so get there. <b>Coral</b> is going out, so let it fall.</p></div></article>
+          <article data-clips="doubles"><div class="pic"></div><div class="txt"><h2>Share the court in doubles</h2>
+            <p>Your partner takes the shuttles nearer to them, but you can always step in. Serve <b>diagonally</b>: from the right when your score is even, the left when it&rsquo;s odd.</p></div></article>
+        </div>
+        <nav class="tabs" aria-label="Help topics"><button>Move</button><button>Timing</button><button>Shots</button><button>Landing</button><button>Doubles</button></nav>
+      </div>
     </section>
-    <section id="paused" class="panel" hidden>
-      <h2>Paused</h2>
-      <div class="buttons"><button id="resume" class="primary">Resume</button><button id="quit">Quit match</button></div>
+    <section id="paused" role="dialog" aria-modal="true" aria-labelledby="pausedTitle" tabindex="-1" hidden>
+      <button class="round sound" role="switch" data-key="sound" aria-label="Sound effects"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.4L12 18.5V5.5L7.4 9.5z" /><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.5a7.8 7.8 0 0 1 0 11" /><path class="off" d="M16 9.7l4.6 4.6M20.6 9.7L16 14.3" /></svg></button>
+      <div class="pause-in">
+        <header><h2 id="pausedTitle">Paused</h2><p class="pause-score"><span><b id="pauseYou"></b><small>You</small></span><i>&ndash;</i><span><b id="pauseThem"></b><small>CPU</small></span></p><p id="pauseFormat"></p></header>
+        <div class="pause-list">
+          <button id="resume">Resume</button>
+          <button data-go="how">How to play</button>
+          <button data-go="settings">Settings</button>
+          <button id="restart"><span>Restart</span><small aria-live="polite"></small></button>
+          <button id="quit"><span>Quit</span><small aria-live="polite"></small></button>
+        </div>
+      </div>
     </section>
     <section id="result" class="panel" hidden>
       <h2 id="resTitle"></h2>

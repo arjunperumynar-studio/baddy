@@ -26,21 +26,21 @@ Same setup as Crates and Tilecraft (Vite, `base: './'`, the build-time service w
 | `src/sim/profile.ts` | Player profiles: stats (power, speed, stamina) and equipped gear, combined by `effectiveStats` |
 | `src/render/scene.ts` | Renders a match: camera (follows the shuttle a little, zoom from Settings, landscape or portrait framing), shuttle with tumble on mishits, ribbon trail coloured by pace, and depth cues: shadow, drop line, expected-landing ring (lime in, coral out) and the reach ring |
 | `src/render/venues.ts`, `src/render/venueTextures.ts` | The four other venues (Glasshouse, Lantern night, Rooftop, Seaside pavilion) and their canvas textures: skies, tiles, decks, pavers, sand, sea, glass, leaves, awnings, facades |
-| `src/render/fans.ts` | The polished crowd: instanced chibi fans with knit tops, faces, six hair styles, props (fan flags, foam fingers, balloons, signs) and cheering arms |
-| `src/render/arena.ts` | The venue: a warehouse tournament hall with a show court, practice courts with players drilling, stands with an instanced crowd that cheers long rallies, ad boards, umpire's chair, trusses and lights |
-| `src/render/figure.ts` | Chibi players: the racket is aimed at the real contact point and turned through an overhead, forehand, backhand, underarm or diving stroke |
+| `src/render/arena.ts` | The venue: a warehouse tournament hall with a show court, practice courts, stands with a crowd that cheers long rallies, ad boards, umpire's chair, trusses and lights |
+| `src/render/scoreTable.ts` | The scorer's table at the far end: a seated referee between two flip-card stands that show the score, each flipping by itself when a point is won |
 | `src/render/stage.ts` | The Character page's scene: the chosen character, and the walk off and on when it changes |
 | `src/render/feather.ts`, `src/render/shuttle.glb` | The parts both 3D shuttles are built from (feather, quill, thread, cork, band), with their materials and the dye that climbs a feather. Rebuild the model with `scripts/shuttle.py` in Blender |
 | `src/render/shuttleHome.ts` | The scrolling home's 3D shuttle: a pose and a dyed feather for each option, and the spring that follows the scroll |
-| `src/render/athlete.ts`, `src/render/strokes.ts` | The realistic players (Character page: Tour pro, Smasher, Operator or Sprinter; Characters in Settings switches everyone to the cartoons). Picking one casts the others as partner and opponents. Each is a skinned model in `public/models/` with a clip for each stroke. `strokes.ts` lines each clip's contact up with the hit, and the racket arm is bent to meet the shuttle. Not downloaded while Characters is Cartoon |
+| `src/render/athlete.ts`, `src/render/strokes.ts` | The players (Character page: Tour pro, Smasher, Operator, Sprinter, Wall or Ace). Picking one casts the others as partner and opponents. Each is a skinned model in `public/models/` with a clip for each stroke. `strokes.ts` lines each clip's contact up with the hit, and the racket arm is bent to meet the shuttle. |
 | `src/render/motion.ts` | How a player is really moving, for the legs and the lean, so nobody runs on the spot |
-| `src/render/people.ts` | The realistic crowd and umpire, shown with the realistic players: eight low-poly people as instanced meshes, with arms raised in the vertex shader |
-| `src/render/textures.ts` | Court mats, concrete, maple planks, cladding, windows, boards, feathers, kit cloth, strings and net mesh, drawn on canvases at start-up. The Textured court (Court in Settings, or `?floor=plain` for the older one) lays shading baked in Blender over them: `public/court/`, made by `scripts/court.py` |
+| `src/render/people.ts` | The crowd, umpire and referee: eight low-poly people as instanced meshes, with arms raised in the vertex shader |
+| `src/render/textures.ts` | Court mats, concrete, maple planks, cladding, windows, boards, feathers and net mesh, drawn on canvases at start-up. The Textured court (Court in Settings, or `?floor=plain` for the older one) lays shading baked in Blender over them: `public/court/`, made by `scripts/court.py` |
 | `src/render/style.ts` | The art-style feature flag: Polished (default) or Classic; also the venue and player choices |
 | `src/ui/input.ts` | Split-screen touch: floating joystick, double-tap dash, swipe capture. WASD or arrows on a keyboard |
 | `src/ui/roster.ts` | The characters (summary, stats) and venues offered on the Character and Format pages; prices would go here |
 | `src/ui/home.ts` | The scrolling home: `HOME_OPTIONS`, the words, the dots and arrow, and the hint that there is more below |
 | `src/ui/record.ts` | Your record: `Tally` follows a match through its events and `addMatch` adds it when it finishes (a match you quit doesn't count). Running totals, the last ten results and where the last 40 of each shot went, kept in localStorage (`shuttl.record.v1`). Also the play styles |
+| `src/ui/help.ts`, `src/ui/helpClips.ts` | How to play: a sheet of cards over home or the pause menu, closed by a swipe down. The clips (`public/help`) were filmed from the game; `helpClips.ts` holds where the shuttle and players are in each frame, so the thumb, ring and labels can be drawn on top. Re-film both together |
 | `src/ui/profile.ts`, `src/render/shuttle.ts` | The Profile page: a 3D shuttle whose 16 feathers are dyed by how often you play each shot. Drag to spin it, or open it out flat into the fan. A shot opens the Shots page, with where it lands |
 | `src/ui/audio.ts` | Every sound goes through `sfx`. Holds the Classic set (`strikeSound`, `hitPitch`: knocks that get crisper with better timing), the output with its echo and limiter, and the haptic buzz |
 | `src/ui/courtside.ts`, `src/ui/clips.ts`, `public/sounds/` | The Courtside set (Sounds in Settings, on by default): real recordings (all CC0, see `public/sounds/CREDITS.md`) for each stroke, footsteps, the net, a crowd that hushes as a rally grows and shouts in no language at all, and a bed for each venue. `scripts/cut-sounds.py` cuts the clips from their recordings and writes `clips.ts`. Until a clip has loaded, its Classic version plays |
@@ -87,14 +87,21 @@ Hits past 1.4 m are stretches: never Perfect, and they wobble more the further o
 ## Brand
 
 Sorbet palette (cream `#fff5ee`, peach `#ffb3a7` for you, lavender `#b8a4f0` for the opponent, mint for "in",
-gold `#ffcf6e` for Perfect, ink `#3b2f4a`), the pleated-skirt shuttle mark in `src/ui/logo.ts`, and DM Serif
-Display (upright) for the wordmark, titles, callouts and score (bundled in `public/fonts`, SIL Open Font License;
-UI text stays in the system sans).
+gold `#ffcf6e` for Perfect, ink `#3b2f4a`), the pleated-skirt shuttle mark in `src/ui/logo.ts`, and two
+typefaces bundled in `public/fonts` (SIL Open Font License): Young Serif (its lining figures made the default by `scripts/lining-figures.py`) for the wordmark, titles, callouts and score
+(`--display` in `src/ui/styles.css`, `DISPLAY` in `src/render/textures.ts`), and Instrument Sans for all other text (`--text`).
+
+The match score is only on the flip cards at the far end of the court (`src/render/scoreTable.ts`); the header holds
+pause, the Rush bar, and a line that says "Game point" or counts a long rally. Whoever is serving stands in a gold
+circle on the floor (`serveMark` in `src/render/scene.ts`), which fades once the serve is struck. `FAR_END` in `src/render/textures.ts`
+sets how far the table, boards and stands sit behind the court.
 
 ## Homepage and help
 
-The app opens on a short animated sequence on Sorbet ink (`src/ui/splash.ts`): the pleated fan opens, the cork
-drops in, the mark tips to its lean and "shuttl" rises. Tap to skip; reduced-motion users get a quick fade.
+The app opens as one movement on Sorbet ink (`src/ui/splash.ts`). It starts as the exact picture of Android's launch screen (the finished
+mark, same size and place, on the manifest's `background_color`), which `vite.config.ts` writes into the HTML. "shuttl" rises, then the
+mark folds its fan and flies up, becoming home's 3D shuttle on the way while the ink warms to peach. It waits on the still mark until the 3D is
+ready. A tap hurries it; reduced-motion users get a fade. If the icon changes, change the mark in `splash.ts` to match.
 
 Home is a 3D shuttle over a list of big words (Play, Character, Format, Profile, Settings). The list is a native scroller that covers
 the screen and snaps to a stop for each word. The words themselves don't scroll: `HomeScroller` moves them, so the chosen one always
@@ -111,30 +118,32 @@ character standing on a stage of their own (`src/render/stage.ts`, drawn on the 
 chevrons or the arrow keys walk them off and the next one on, using the `Idle` and `Walk` clips in each model. Format has mode, opponent,
 points and venue. Settings is one page: Controls and Display. A
 character's summary, backdrop and stats live in `src/ui/roster.ts`. Stats are real multipliers for the match (`lineup()` gives every
-player in it their character's), each set adds up to 3, and the cartoon is even at 1. Any element
+player in it their character's), each set adds up to 3. Any element
 with `data-go="page"` opens that page, so a new one (a shop, say) needs a section, a card and its id in `panels()`.
-Changing the venue or art style reloads and comes back to the same page. In the polished look the players' parts have rounded rims and thin, soft plum outlines. Tips show in a floating card at the bottom during play, and the `?` button opens How to
-play as a bottom sheet. Zoom is a percentage in Settings (tap the number to reset to 100%); there is no pinch or wheel zoom.
+Changing the venue or art style reloads and comes back to the same page. Tips show in a floating card at the bottom during play, and How to
+play opens as a bottom sheet from the pause menu. Stamina is an arc beside your player (`drawStamina` in `src/main.ts`), gold when
+low; it is never drawn for the CPU, who tires, slows and recovers by the same rules. Zoom is a percentage in Settings (tap the number to reset to 100%); there is no pinch or wheel zoom.
 Return to centre (off by default) walks the player back to base after their shot; off, they only move when told
 to (`autoCentre` in `src/sim/game.ts`). The double-tap dash works either way.
 Your hits sound crisper the better they are timed: a mishit is a dull knock around 420 Hz, a Perfect a bright crack
 around 1500 Hz. Other players' hits play one quieter middle sound. A Perfect smash gives the screen a slight shake (not with reduced motion on).
 Haptic feedback (on by default) uses `navigator.vibrate`, which Safari on iPhone lacks; the row says so there.
-Sensitivity (1 to 5, default 3) sets how far the thumb travels to reach full running speed; top speed
+Running sensitivity (1 to 5, default 3) sets how far the thumb travels to reach full running speed; top speed
 and the dead zone are the same at every level (`readStick` in `src/ui/input.ts`).
 Early swings get 1.5 times the window of late ones (`EARLY` in `src/sim/game.ts`).
+Shot tolerance (0 to 5, default 0) lets you swing earlier still: 0.05 s more per step (`TOLERANCE_STEP`), never later. A swing
+that early waits with the racket back until the shuttle reaches the normal early side, then plays. The CPU is unaffected.
 Venue (Settings) picks the hall, Glasshouse, Lanterns, Rooftop or Seaside; like Look it is read at start-up
 (`?venue=` or `localStorage` `shuttl.venue`, in `src/render/style.ts`) and reloads the page. Court lighting is always Soft (a lower renderer exposure); the Normal and Bright options were removed. Players point their free hand at a high shuttle coming to them and through overheads and smashes,
-for balance (`track` in `src/render/figure.ts`).
+for balance (`track` in `src/render/athlete.ts`).
 
-Characters (3D by default, Cartoon) is a feature flag kept in `localStorage` as `shuttl.cast` (`readCast` in
-`src/render/style.ts`); `?player=cartoon` or `?player=smasher` overrides it. The cartoons play on until the 3D models have downloaded.
+The player is kept in `localStorage` as `shuttl.player` (`readAthlete` in `src/render/style.ts`); `?player=smasher` overrides it.
+A match starts once its players have downloaded (`startMatch` in `src/main.ts`): a line over the menu says so if that takes a moment,
+or if it fails. The service worker keeps downloaded models across app updates, so they are fetched again only when a model changes.
 
 Look (Polished by default, Classic) is a feature flag for the art style, kept in `localStorage` as `shuttl.look`
-and overridable with `?look=classic` or `?look=polished` in the URL; switching it reloads the page. Polished adds ink
-outlines, mesh and ribbed kit with piping and the fan mark, coloured irises with two highlights, lashes and brows,
-headband, wristbands, socks, cream soles, grip tape and string beds, plus worn court lines, mat grain and seams, a
-maple floor and a mesh net with post caps. Classic is the earlier flat look. Mocks:
+and overridable with `?look=classic` or `?look=polished` in the URL; switching it reloads the page. Polished adds
+worn court lines, mat grain and seams, a maple floor and a mesh net with post caps. Classic is the earlier flat look. Mocks:
 https://claude.ai/artifact/FPh6obEfSc7Xcypt4JhZQA
 
 Art direction, brand and homepage designs: https://claude.ai/artifact/CkpJ47HDm556WYRrnL2i7X

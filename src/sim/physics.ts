@@ -102,6 +102,31 @@ export function solveLaunch(from: V3, target: { x: number; z: number }, angle: n
   return best;
 }
 
+/**
+ * A smash harder or softer than usual: `v` is the usual launch at `target`, `pace` the multiplier.
+ * A harder one flies flatter and lands deeper, but is kept off the back line it was not aimed at.
+ * A softer one is hit a little higher to the same spot, so it still clears the net.
+ */
+export function repace(from: V3, target: { x: number; z: number }, angle: number, v: V3, pace: number): V3 {
+  const scaled = (q: V3): V3 => ({ x: q.x * pace, y: q.y * pace, z: q.z * pace });
+  const side = Math.sign(target.z), deep = Math.abs(target.z);
+  if (pace > 1) {
+    const cap = Math.max(deep, COURT.halfL - 0.4);
+    let out = scaled(v);
+    for (let i = 0, z = deep; i < 3; i++) {
+      const over = fly(from, out).land.z * side - cap;
+      if (over <= 0) break;
+      z = Math.max(1, z - over * 1.2);
+      out = scaled(solveLaunch(from, { x: target.x, z: z * side }, angle));
+    }
+    return out;
+  }
+  const want = speed(v) * pace;
+  let out = v;
+  for (let a = angle + 2; a <= angle + 40 && speed(out) > want; a += 2) out = solveLaunch(from, target, a);
+  return out;
+}
+
 /** Predicts the path from a state: one point per step, until the shuttle lands. Net included. */
 export function predict(p0: V3, v0: V3, maxT = 3): { pts: V3[]; netHit: boolean } {
   const p = copy(p0), v = copy(v0), pts: V3[] = [];

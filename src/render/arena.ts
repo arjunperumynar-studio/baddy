@@ -1,48 +1,35 @@
 /**
  * The venue: a converted warehouse hosting a tournament. A lit show court in the middle with
  * advertising boards and an umpire's chair, a bank of seating with a crowd behind the far end, and
- * practice courts either side where other players are mid-rally. Built once; only the crowd moves.
+ * practice courts either side. Built once; only the crowd moves.
  */
 import * as THREE from 'three';
 import { COURT } from '../sim/physics';
-import { Figure, type Look, type Pose } from './figure';
-import { MAT_L, MAT_W, brandTexture, courtMaterial, floorTexture, netTexture, wallTexture, windowTexture } from './textures';
+import { FAR_END, MAT_L, MAT_W, brandTexture, courtMaterial, floorTexture, netTexture, wallTexture, windowTexture } from './textures';
 import { VENUE, polished } from './style';
-import { Fans, type Seat } from './fans';
-import type { People } from './people';
+import type { People, Seat } from './people';
+import { ScoreTable } from './scoreTable';
 import { glasshouse, lantern, rooftop, seaside, type StandOpts, type VenueBuild } from './venues';
 
 const HALL = { x: 30, zBack: -30, zFront: 24, h: 14 };
 const SIDE_X = [-19, -9.6, 9.6, 19];
-const HALL_STANDS: StandOpts = { rows: 9, w: 15, z0: -MAT_L / 2 - 2.2, depth: 0.85, rise: 0.48, colors: [0xf4d6cb, 0xe8beb1], rail: 0xd9b6ab };
-
-const LOOKS: Look[] = [
-  { shirt: 0xfffaf5, shorts: 0x3b2f4a, skin: 0xe8b48f, hair: 0x2a1d14, shoes: 0xffffff, trim: 0xffb3a7 },
-  { shirt: 0x7fc8f8, shorts: 0xffffff, skin: 0xa86f4c, hair: 0x111111, shoes: 0x3b2f4a },
-  { shirt: 0xffcf6e, shorts: 0x3b2f4a, skin: 0xf1c7a1, hair: 0x6b3b1d, shoes: 0xffffff },
-  { shirt: 0xb8a4f0, shorts: 0x3b2f4a, skin: 0xc68a63, hair: 0x111111, shoes: 0xffffff },
-  { shirt: 0x6fcfa5, shorts: 0xffffff, skin: 0x8d5a3b, hair: 0x111111, shoes: 0x3b2f4a },
-  { shirt: 0xf7a99b, shorts: 0x3b2f4a, skin: 0xf3d2b5, hair: 0xd9b26a, shoes: 0xffffff },
-];
+const HALL_STANDS: StandOpts = { rows: 9, w: 15, z0: FAR_END - 2.2, depth: 0.85, rise: 0.48, colors: [0xf4d6cb, 0xe8beb1], rail: 0xd9b6ab };
 
 export class Arena {
   group = new THREE.Group();
-  private crowd: { body: THREE.InstancedMesh; head: THREE.InstancedMesh; seats: Seat[] } | null = null;
-  private fans: Fans | null = null;
   private seats: Seat[] = [];
-  private umpireFig: Figure | null = null;
+  private table = new ScoreTable();
   private people: People | null = null;
-  private realistic = false;
+  private arriving: Promise<void> | null = null;
   private venue: VenueBuild | null = null;
   /** Background and fog colour for the scene, and the fog's near and far distances. */
   sky = 0xfbe6dc;
   fog: [number, number] = [34, 80];
-  private extras: { fig: Figure; pose: Pose; facing: number; period: number; off: number }[] = [];
   private excite = 0;
-  private m4 = new THREE.Matrix4();
 
   constructor() {
     const g = this.group;
+    g.add(this.table.group);
     const build = { glasshouse, lantern, rooftop, seaside }[VENUE as 'glasshouse'];
     if (build) {
       this.venue = build(g);
@@ -50,7 +37,7 @@ export class Arena {
       this.showCourt();
       this.boards(false);
       this.stands(this.venue.stands);
-      this.umpire();
+      this.umpireChair();
       return;
     }
     // Floor, walls, roof.
@@ -85,20 +72,9 @@ export class Arena {
         g.add(net(x, z));
       }
     }
-    // Practice players, two a court, swinging on their own rhythm.
-    SIDE_X.forEach((x, i) => {
-      for (const side of [1, -1]) {
-        const look = LOOKS[(i * 2 + (side > 0 ? 0 : 1)) % LOOKS.length]!;
-        const fig = new Figure(look, i % 2 ? 0xffcf6e : 0x7fc8f8);
-        const pose: Pose = { x: x + (Math.random() - 0.5) * 2, z: side * (2.5 + Math.random() * 2), vx: 0, vz: 0, swingT: -9, swingShot: null, jumpT: -9 };
-        this.extras.push({ fig, pose, facing: side, period: 1.4 + Math.random() * 0.6, off: Math.random() * 2 });
-        g.add(fig.root);
-      }
-    });
-
     this.boards(true);
     this.stands(HALL_STANDS);
-    this.umpire();
+    this.umpireChair();
     this.lights();
   }
 
@@ -108,60 +84,26 @@ export class Arena {
     this.group.add(show);
   }
 
-  /**
-   * Swaps the cartoon crowd, umpire and practice players for the realistic crowd and an umpire
-   * standing by the chair, or back. The cartoon crowd stays until the new one has loaded.
-   */
-  async setRealistic(on: boolean) {
-    this.realistic = on;
-    if (on && !this.people) {
-      const { loadPeople } = await import('./people');
-      const people = await loadPeople([...this.seats, { x: -(MAT_W / 2 + 0.2), y: 0, z: 1.2, ph: 0, yaw: Math.PI / 2, top: 0x2b3350 }]);
-      if (this.people || !this.realistic) { people.dispose(); return; }
-      this.people = people;
-      this.group.add(people.group);
-    } else if (!on && this.people) {
-      this.group.remove(this.people.group);
-      this.people.dispose();
-      this.people = null;
-    }
-    const cartoon = !this.people;
-    if (this.fans) this.fans.group.visible = cartoon;
-    if (this.crowd) this.crowd.body.visible = this.crowd.head.visible = cartoon;
-    if (this.umpireFig) this.umpireFig.root.visible = cartoon;
-    for (const e of this.extras) e.fig.root.visible = cartoon;
+  /** Fills the stands, the umpire's place and the scorer's table, once. A failed download can be tried again. */
+  bringPeople() {
+    return this.arriving ??= this.seat().catch((e) => { this.arriving = null; throw e; });
+  }
+
+  private async seat() {
+    const { loadPeople } = await import('./people');
+    this.people = await loadPeople([...this.seats, { x: -(MAT_W / 2 + 0.2), y: 0, z: 1.2, ph: 0, yaw: Math.PI / 2, top: 0x2b3350 },
+      { ...ScoreTable.SEAT, ph: 2, yaw: 0, top: 0x2b3350 }]);
+    this.group.add(this.people.group);
   }
 
   /** The crowd jumps when a rally ends; size is the rally length. */
   cheer(size: number) { this.excite = Math.min(1, 0.3 + size * 0.05); }
 
-  update(t: number, dt: number) {
-    if (!this.people) for (const e of this.extras) {
-      // A simple practice drill: swing every period, shuffle in between.
-      const k = (t + e.off) % (e.period * 2);
-      const mine = e.facing === 1 ? k < e.period : k >= e.period;
-      const phase = k % e.period;
-      if (mine && phase < dt * 1.5) { e.pose.swingT = t; e.pose.swingShot = Math.random() < 0.3 ? 'lift' : 'clear'; }
-      e.pose.vx = Math.sin(t * 1.3 + e.off) * 1.2;
-      e.pose.x += e.pose.vx * dt * 0.3;
-      e.fig.pose(e.pose, t, e.facing, dt);
-    }
+  update(t: number, dt: number, score: { p: number; a: number }) {
+    this.table.update(score, dt);
     this.excite = Math.max(0, this.excite - dt * 0.35);
     this.venue?.update?.(t, this.excite);
-    if (this.people) { this.people.update(t, this.excite); return; }
-    if (this.fans) this.fans.update(t, this.excite);
-    const c = this.crowd;
-    if (!c) return;
-    for (let i = 0; i < c.seats.length; i++) {
-      const s = c.seats[i]!;
-      const bob = Math.max(0, Math.sin(t * 9 + s.ph)) * this.excite * 0.35 + Math.sin(t * 1.5 + s.ph) * 0.015;
-      this.m4.makeTranslation(s.x, s.y + 0.42 + bob, s.z);
-      c.body.setMatrixAt(i, this.m4);
-      this.m4.makeTranslation(s.x, s.y + 0.86 + bob, s.z);
-      c.head.setMatrixAt(i, this.m4);
-    }
-    c.body.instanceMatrix.needsUpdate = true;
-    c.head.instanceMatrix.needsUpdate = true;
+    this.people?.update(t, this.excite);
   }
 
   private trusses() {
@@ -200,7 +142,7 @@ export class Arena {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.12), [0, 0, 0, 0, 1, 1].map((k) => (k ? new THREE.MeshBasicMaterial({ map: tex }) : new THREE.MeshLambertMaterial({ color: 0xead2c8 }))));
       m.position.set(x, h / 2, z); m.rotation.y = ry; g.add(m);
     };
-    mk(ad, 12, 0.9, 0, -MAT_L / 2 - 0.6, 0);
+    mk(ad, 12, 0.9, 0, FAR_END - 0.6, 0);
     mk(ad2, 12, 0.9, 0, MAT_L / 2 + 0.6, Math.PI);
     for (const sx of [-1, 1]) mk(sx < 0 ? ad2 : ad, MAT_L - 1, 0.6, sx * (MAT_W / 2 + 0.5), 0, sx * Math.PI / 2 * -1);
     if (!hall) return;
@@ -232,23 +174,6 @@ export class Arena {
       }
     }
     this.seats = seats;
-    if (polished) {
-      this.fans = new Fans(seats);
-      g.add(this.fans.group);
-    } else {
-      const n = seats.length;
-      const body = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.19, 0.22, 0.62, 7), new THREE.MeshLambertMaterial(), n);
-      const head = new THREE.InstancedMesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshLambertMaterial(), n);
-      const shirts = [0xffb3a7, 0xb8a4f0, 0xa8d8c8, 0xfffaf5, 0xffcf6e, 0x7fc8f8, 0xf7a99b, 0xe8735f, 0x8f76de, 0x3b2f4a];
-      const skins = [0xf1c7a1, 0xe8b48f, 0xc68a63, 0xa86f4c, 0x8d5a3b, 0xf3d2b5];
-      const col = new THREE.Color();
-      for (let i = 0; i < n; i++) {
-        body.setColorAt(i, col.setHex(shirts[Math.floor(Math.random() * shirts.length)]!));
-        head.setColorAt(i, col.setHex(skins[Math.floor(Math.random() * skins.length)]!));
-      }
-      g.add(body, head);
-      this.crowd = { body, head, seats };
-    }
     // Stairs to the stands at each end.
     for (const x of [-w / 2 - 0.6, w / 2 + 0.6]) {
       const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1, rows * depth + 0.4), new THREE.MeshLambertMaterial({ color: o.rail }));
@@ -258,7 +183,7 @@ export class Arena {
     }
   }
 
-  private umpire() {
+  private umpireChair() {
     const g = this.group;
     const x = -(MAT_W / 2 + 0.2);
     const metal = new THREE.MeshLambertMaterial({ color: 0xcfd6e6 });
@@ -268,12 +193,6 @@ export class Arena {
     }
     const seat = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.08, 0.9), metal);
     seat.position.set(x, 1.8, 0); g.add(seat);
-    const ump = new Figure({ shirt: 0x1b2340, shorts: 0x1b2340, skin: 0xe8b48f, hair: 0x888888, shoes: 0x111111, trim: 0xffb3a7 }, 0x1b2340);
-    ump.root.position.set(x, 1.1, 0);
-    ump.root.rotation.y = -Math.PI / 2;
-    ump.root.scale.setScalar(0.92);
-    g.add(ump.root);
-    this.umpireFig = ump;
   }
 
   private lights() {

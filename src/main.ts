@@ -1,23 +1,24 @@
 import './ui/styles.css';
-import { EARLY, Game, type Settings, type SwingRead } from './sim/game';
+import { Game, TIRED, type Settings, type SwingRead } from './sim/game';
 import { SHOTS, type Swipe } from './sim/shots';
 import { Scene } from './render/scene';
 import { DEFAULT_SENSITIVITY, Input, isSensitivity, stickRadius, type Sensitivity } from './ui/input';
 import { buzz, canBuzz, haptics, hushAudio, setSound, setSounds, sfx, unlockAudio, wakeAudio } from './ui/audio';
+import { Help } from './ui/help';
 import { HOME_OPTIONS, HomeScroller } from './ui/home';
 import { ShuttleHome } from './render/shuttleHome';
 import { DEFAULT_ZOOM, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, cleanZoom, zoomDistance } from './ui/zoom';
-import { playSplash } from './ui/splash';
+import { Opening, revealHome } from './ui/splash';
 import { closeProfile, openProfile, openShots } from './ui/profile';
 import { Tally, addMatch, loadRecord, saveRecord, summary } from './ui/record';
 import type { Stage } from './render/stage';
-import { CAST_KEY, FLOOR, FLOOR_KEY, HOME_KEY, PLAYER_KEY, SOUNDS_KEY, STYLE, STYLE_KEY, VENUE, VENUES, VENUE_KEY, readAthlete, readCast, readHome, readSounds, type Cast, type HomeStyle, type PlayerLook } from './render/style';
+import { FLOOR, FLOOR_KEY, HOME_KEY, PLAYER_KEY, SOUNDS_KEY, STYLE, STYLE_KEY, VENUE, VENUES, VENUE_KEY, readAthlete, readHome, readSounds, type HomeStyle, type AthleteId } from './render/style';
 import { CHARACTERS, STAT_BARS, VENUE_NAMES, character, lineup, playerPicture, statBar, venuePicture } from './ui/roster';
 
 // Changing the venue or art style reloads the page; the opening doesn't play again for that.
 let reopening = false;
 try { reopening = !!sessionStorage.getItem('shuttl.page'); } catch { /* no storage */ }
-if (reopening) document.getElementById('splash')?.remove(); else playSplash();
+if (reopening) { document.getElementById('splash')?.remove(); revealHome(); }
 
 registerServiceWorker();
 
@@ -25,13 +26,16 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const KEY = 'baddy.settings.v1';
 
 /** The match settings plus the ones only this device's controls need. */
-type AppSettings = Settings & { sensitivity: Sensitivity; autoCentre: boolean; haptics: boolean; sound: boolean; zoom: number };
+type AppSettings = Settings & { tolerance: number; sensitivity: Sensitivity; autoCentre: boolean; haptics: boolean; sound: boolean; zoom: number };
+
+/** Shot tolerance runs in whole steps from 0 (strict) to 5. */
+const isTolerance = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 5;
 
 /** The settings that are simply on or off. */
 type Switch = 'autoCentre' | 'haptics' | 'sound';
 
 function loadSettings(): AppSettings {
-  const d: AppSettings = { points: 11, difficulty: 'standard', lefty: false, format: 'singles', sensitivity: DEFAULT_SENSITIVITY, autoCentre: false, haptics: true, sound: true, zoom: DEFAULT_ZOOM };
+  const d: AppSettings = { points: 11, difficulty: 'standard', lefty: false, format: 'singles', sensitivity: DEFAULT_SENSITIVITY, tolerance: 0, autoCentre: false, haptics: true, sound: true, zoom: DEFAULT_ZOOM };
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<AppSettings>;
     if (s.points === 11 || s.points === 15 || s.points === 21) d.points = s.points;
@@ -39,6 +43,7 @@ function loadSettings(): AppSettings {
     if (typeof s.lefty === 'boolean') d.lefty = s.lefty;
     if (s.format === 'singles' || s.format === 'doubles') d.format = s.format;
     if (isSensitivity(s.sensitivity)) d.sensitivity = s.sensitivity;
+    if (isTolerance(s.tolerance)) d.tolerance = s.tolerance;
     if (typeof s.autoCentre === 'boolean') d.autoCentre = s.autoCentre;
     if (typeof s.haptics === 'boolean') d.haptics = s.haptics;
     if (typeof s.sound === 'boolean') d.sound = s.sound;
@@ -57,6 +62,9 @@ let game: Game = attract();
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 let state: 'menu' | 'play' | 'paused' | 'result' = 'menu';
 let draft: Swipe | null = null;
+/** Seconds left before a rally picks up after a pause, so both thumbs can find their places. */
+let hold = 0;
+const HOLD = 1.8;
 
 function attract() {
   const g = new Game({ ...settings, difficulty: 'pro' });
@@ -66,8 +74,8 @@ function attract() {
 
 const input = new Input($('touch'), {
   move: (x, z) => { game.move.x = x; game.move.z = z; },
-  dash: () => game.dash(),
-  swipe: (s, age) => { if (state === 'play') game.swing(s, age); },
+  dash: () => { if (!hold) game.dash(); },
+  swipe: (s, age) => { if (state === 'play' && !hold) game.swing(s, age); },
   drafting: (s) => { draft = s; },
 });
 /** Pass the settings that act outside the match on to the parts that use them. */
@@ -77,31 +85,16 @@ function applySettings() {
   haptics.on = settings.haptics;
   setSound(settings.sound);
   scene.zoom = zoomDistance(settings.zoom);
+  // The match plays from its own copy of the settings, and this one may change part-way.
+  game.settings.autoCentre = settings.autoCentre;
+  game.settings.tolerance = settings.tolerance;
 }
 applySettings();
 
-/** Your player's look. The model can fail to download (first use offline): then the cartoon stays. */
-let cast: Cast = readCast(), athlete = readAthlete();
-let player: PlayerLook = cast === 'cartoon' ? 'cartoon' : athlete;
-let playing: PlayerLook | null = null;
-function applyPlayer() {
-  if (playing === player) return;
-  const look = playing = player;
-  scene.setPlayer(look).catch((e) => {
-    console.warn('Player model failed to load', e);
-    if (playing !== look) return;
-    playing = 'cartoon';
-    if (!stage) { player = 'cartoon'; syncSeg(); }
-  });
-}
-
-/** Swaps everyone between the 3D models and the cartoons. Your 3D pick is kept for coming back to. */
-function setCast(to: Cast) {
-  cast = to;
-  player = cast === 'cartoon' ? 'cartoon' : athlete;
-  try { localStorage.setItem(CAST_KEY, cast); } catch { /* no storage */ }
-  applyPlayer();
-}
+let player = readAthlete();
+/** Gets everyone the next match needs on court. Asking again is free once they are there, and retries whoever failed. */
+const seatPlayers = () => scene.setPlayer(player, settings.format === 'doubles');
+const applyPlayer = () => { seatPlayers().catch((e) => console.warn('A player model failed to load', e)); };
 
 // ------------------------------------------------------------------ home
 let sounds = readSounds();
@@ -135,8 +128,8 @@ setHome(home);
 scene.setLighting('soft');
 function syncSeg() {
   for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
-    const k = seg.dataset.key as keyof AppSettings | 'look' | 'floor' | 'cast' | 'home' | 'sounds';
-    const cur = k === 'look' ? STYLE : k === 'floor' ? FLOOR : k === 'cast' ? cast : k === 'home' ? home : k === 'sounds' ? sounds : String(settings[k]);
+    const k = seg.dataset.key as keyof AppSettings | 'look' | 'floor' | 'home' | 'sounds';
+    const cur = k === 'look' ? STYLE : k === 'floor' ? FLOOR : k === 'home' ? home : k === 'sounds' ? sounds : String(settings[k]);
     for (const b of seg.querySelectorAll<HTMLButtonElement>('button')) b.classList.toggle('on', cur === b.dataset.v);
   }
   for (const sw of document.querySelectorAll<HTMLElement>('[role=switch]')) sw.setAttribute('aria-checked', String(settings[sw.dataset.key as Switch]));
@@ -165,12 +158,12 @@ for (const seg of document.querySelectorAll<HTMLElement>('.seg')) {
     if (k === 'points') settings.points = v === '21' ? 21 : v === '15' ? 15 : 11;
     if (k === 'difficulty') settings.difficulty = v as Settings['difficulty'];
     if (k === 'lefty') settings.lefty = v === 'true';
-    if (k === 'format') { settings.format = v === 'doubles' ? 'doubles' : 'singles'; if (state === 'menu') game = attract(); }
+    if (k === 'format') { settings.format = v === 'doubles' ? 'doubles' : 'singles'; if (state === 'menu') game = attract(); applyPlayer(); }
     if (k === 'sensitivity') { const n = Number(v); if (isSensitivity(n)) settings.sensitivity = n; }
+    if (k === 'tolerance') { const n = Number(v); if (isTolerance(n)) settings.tolerance = n; }
     // The art style and court are feature flags read at start-up, so switching one reloads with the new look.
     if (k === 'look') { if (v !== STYLE) restartWith(STYLE_KEY, v, 'settings'); return; }
     if (k === 'floor') { if (v !== FLOOR) restartWith(FLOOR_KEY, v, 'settings'); return; }
-    if (k === 'cast') setCast(v === 'cartoon' ? 'cartoon' : '3d');
     if (k === 'home') { setHome(v === 'court' ? 'court' : 'shuttle'); try { localStorage.setItem(HOME_KEY, home); } catch { /* no storage */ } }
     if (k === 'sounds') {
       sounds = v === 'classic' ? 'classic' : 'court';
@@ -217,13 +210,13 @@ if (!canBuzz()) {
   $('hapticsNone').hidden = false;
 }
 syncSeg();
-applyPlayer();
+// The match's models are large enough to stutter the opening, so they are fetched once it has landed.
+let opening = reopening ? null : new Opening(() => (home === 'shuttle' ? shuttleHome : null), () => { opening = null; applyPlayer(); });
+if (!opening) applyPlayer();
 
 // The Character page: the character stands on a stage of their own, and a swipe brings on the next one.
 let stage: Stage | null = null;
-/** Who can be swiped through: the 3D models. The cartoon stands alone when it is chosen in Settings. */
-const LINE = CHARACTERS.filter((c) => c.id !== 'cartoon');
-$('dots').replaceChildren(...LINE.map(() => document.createElement('i')));
+$('dots').replaceChildren(...CHARACTERS.map(() => document.createElement('i')));
 function writeBio(way: number) {
   const me = character(player), bio = $('bio');
   $('heroName').textContent = me.name;
@@ -236,16 +229,14 @@ function writeBio(way: number) {
     box.append(dt, dd);
     return box;
   }));
-  [...$('dots').children].forEach((d, i) => d.classList.toggle('on', LINE[i] === me));
-  for (const id of ['prevPlayer', 'nextPlayer', 'dots']) $(id).style.visibility = cast === 'cartoon' ? 'hidden' : '';
+  [...$('dots').children].forEach((d, i) => d.classList.toggle('on', CHARACTERS[i] === me));
   // On a wide screen people cross behind the words, so those wait for them to pass.
   if (way && !calm.matches) bio.animate([{ opacity: 0, transform: `translateX(${-way * 28}px)` }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'ease-out', fill: 'backwards', delay: W > H ? 520 : 0 });
 }
 function openStage() {
   $('playerNote').textContent = '';
   writeBio(0);
-  // Who to fall back on if a download fails. The cartoon needs none.
-  standing = 'cartoon';
+  standing = null;
   stage = scene.openStage(() => $('stand').getBoundingClientRect(), character(player).tint);
   bringOn(player, 0);
 }
@@ -255,14 +246,14 @@ function closeStage() {
   applyPlayer();
 }
 /** Neighbours are fetched once someone is standing there, so the next swipe has them ready. */
-const beside = (id: PlayerLook, step: number) => {
-  const at = LINE.indexOf(character(id));
-  // The cartoon stood in for a model that couldn't be downloaded: carry on from either end.
-  return LINE[at < 0 ? (step > 0 ? 0 : LINE.length - 1) : (at + step + LINE.length) % LINE.length]!.id;
+const beside = (id: AthleteId, step: number) => {
+  const at = CHARACTERS.indexOf(character(id));
+  return CHARACTERS[(at + step + CHARACTERS.length) % CHARACTERS.length]!.id;
 };
 const WAITING = 'On their way';
-let standing: PlayerLook = 'cartoon';
-function bringOn(id: PlayerLook, way: -1 | 0 | 1) {
+/** Who to go back to if the next download fails. */
+let standing: AthleteId | null = null;
+function bringOn(id: AthleteId, way: -1 | 0 | 1) {
   const on = stage!;
   const slow = window.setTimeout(() => { if (stage === on && player === id) $('playerNote').textContent = WAITING; }, 500);
   on.still = calm.matches;
@@ -270,27 +261,24 @@ function bringOn(id: PlayerLook, way: -1 | 0 | 1) {
     if (stage !== on || player !== id) return;
     standing = id;
     if ($('playerNote').textContent === WAITING) $('playerNote').textContent = '';
-    window.setTimeout(() => { if (stage === on && cast === '3d') for (const s of [1, -1]) on.load(beside(id, s)).catch(() => {}); }, way ? 900 : 100);
+    window.setTimeout(() => { if (stage === on) for (const s of [1, -1]) on.load(beside(id, s)).catch(() => {}); }, way ? 900 : 100);
   }, (e) => {
     console.warn('Player model failed to load', e);
     if (stage !== on || player !== id) return;
-    choose(standing, 0);
+    if (standing) choose(standing, 0);
     $('playerNote').textContent = `Couldn't load ${character(id).name}. Check your connection and try again.`;
   }).finally(() => clearTimeout(slow));
 }
-function choose(id: PlayerLook, way: -1 | 0 | 1) {
+function choose(id: AthleteId, way: -1 | 0 | 1) {
   if (!stage) return;
   $('playerNote').textContent = '';
   bringOn(id, way);
   player = id;
-  if (id !== 'cartoon') {
-    athlete = id;
-    try { localStorage.setItem(PLAYER_KEY, id); } catch { /* no storage */ }
-  }
+  try { localStorage.setItem(PLAYER_KEY, id); } catch { /* no storage */ }
   writeBio(way); syncSeg();
 }
 /** Swiping left walks everyone left, and the next one comes on from the right. */
-const nextPlayer = (step: 1 | -1) => cast === '3d' && choose(beside(player, step), step === 1 ? -1 : 1);
+const nextPlayer = (step: 1 | -1) => choose(beside(player, step), step === 1 ? -1 : 1);
 $('prevPlayer').onclick = () => nextPlayer(-1);
 $('nextPlayer').onclick = () => nextPlayer(1);
 window.addEventListener('keydown', (e) => { if (stage && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) nextPlayer(e.key === 'ArrowRight' ? 1 : -1); });
@@ -308,11 +296,21 @@ window.addEventListener('keydown', (e) => { if (stage && (e.key === 'ArrowLeft' 
   for (const end of ['pointerup', 'pointercancel']) page.addEventListener(end, () => { from = null; });
 }
 
+/** It slides away by itself, then says so. */
+const help = new Help($('how'), () => calm.matches, () => closeTop());
 const show = (id: string, on: boolean) => { $(id).hidden = !on; };
+function waiting(text: string) { $('waiting').textContent = text; show('waiting', !!text); }
 function panels(which: string | null) {
+  asked++;
+  waiting('');
   for (const id of ['menu', 'profile', 'shots', 'player', 'match', 'settings', 'how', 'paused', 'result']) show(id, id === which);
-  if (which === 'how' && state === 'menu') show('menu', true);
-  show('hud', state === 'play' || state === 'paused');
+  // Help is a sheet over the page it was opened from.
+  if (which === 'how') show(state === 'paused' ? 'paused' : 'menu', true);
+  show('hud', state === 'play');
+  // Rows that reload the app or change home can't be used mid-match.
+  $('settings').classList.toggle('in-match', state === 'paused');
+  if (which === 'how') help.open(settings.lefty); else help.stop();
+  if (which === 'paused') openPause();
   if (which === 'menu' && home === 'shuttle') { scroller?.note('profile', summary(record).style?.name ?? 'Your games and shots'); scroller?.back(); }
   if (which === 'player') openStage(); else if (stage) closeStage();
   closeProfile();
@@ -324,11 +322,24 @@ function panels(which: string | null) {
 let record = loadRecord();
 let tally = new Tally(0);
 
-function startMatch() {
+/** Counts the calls to startMatch and to panels, so a match that was waiting doesn't start once you have moved on. */
+let asked = 0;
+/** Starts a match once its players are on court: at once, unless they are still downloading. */
+async function startMatch() {
   unlockAudio();
+  const mine = ++asked;
+  const slow = window.setTimeout(() => { if (mine === asked) waiting('Players on their way'); }, 300);
+  try { await seatPlayers(); } catch (e) {
+    console.warn('A player model failed to load', e);
+    if (mine === asked) waiting("Couldn't load the players. Check your connection and try again.");
+    return;
+  } finally { clearTimeout(slow); }
+  if (mine !== asked) return;
   game = new Game({ ...settings, profiles: lineup(player, settings.format === 'doubles') });
   tally = new Tally(game.you);
   state = 'play';
+  setHold(0);
+  closePages();
   panels(null);
   void document.documentElement.requestFullscreen?.().catch(() => {});
 }
@@ -339,24 +350,71 @@ $('again').onclick = startMatch;
 // Anything with data-go opens that page; a page's back button goes to 'menu'.
 for (const b of document.querySelectorAll<HTMLElement>('[data-go]')) b.addEventListener('click', () => go(b.dataset.go!));
 /** Pages opened from home are history entries, so the phone's back button closes them. */
-const pageOpen = () => (history.state as { page?: string } | null)?.page;
+type Entry = { page?: string; depth?: number } | null;
+const pageOpen = () => (history.state as Entry)?.page;
+const depth = () => (history.state as Entry)?.depth ?? 0;
+/** Drops every page's history entry at once, for leaving a match or its pause menu. */
+function closePages() { if (depth()) history.go(-depth()); }
 function go(page: string) {
   if (page === 'menu') { if (pageOpen()) history.back(); else panels('menu'); return; }
-  history.pushState({ page }, '');
+  history.pushState({ page, depth: depth() + 1 }, '');
   panels(page);
 }
-addEventListener('popstate', () => { if (state === 'menu') panels(pageOpen() ?? 'menu'); });
-let helpInPlay = false;
-$('helpBtn').onclick = () => { if (state === 'play') { state = 'paused'; helpInPlay = true; panels('how'); } };
-$('howBack').onclick = () => {
-  if (helpInPlay) { helpInPlay = false; state = 'play'; panels(null); } else go('menu');
-};
-$('pause').onclick = () => { if (state === 'play') { state = 'paused'; panels('paused'); } };
-$('resume').onclick = () => { state = 'play'; panels(null); };
-const toMenu = () => { state = 'menu'; game = attract(); panels('menu'); };
-$('quit').onclick = toMenu;
+addEventListener('popstate', () => {
+  if (state === 'menu') panels(pageOpen() ?? 'menu');
+  // Back out of the pause menu is back to the match.
+  else if (state === 'paused') { const page = pageOpen(); if (page) panels(page); else resume(); }
+});
+/** Stops the match and opens the pause menu over it. */
+function pause() { if (state === 'play') { state = 'paused'; setHold(0); go('paused'); } }
+function resume() {
+  state = 'play';
+  setHold(game.mode === 'rally' ? HOLD : 0);
+  panels(null);
+}
+function setHold(s: number) {
+  hold = Math.max(0, s);
+  show('ready', hold > 0);
+  if (hold) $('ready').textContent = String(Math.ceil(hold / HOLD * 3));
+}
+/** Closes the page on top; from the first one over a match, that is back to the match. */
+function closeTop() { if (state === 'paused' && depth() <= 1) { resume(); closePages(); } else if (state !== 'play') go('menu'); }
+$('pause').onclick = pause;
+$('resume').onclick = closeTop;
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.repeat) { if (state === 'paused') closeTop(); else pause(); } });
+const toMenu = () => { state = 'menu'; closePages(); game = attract(); panels('menu'); };
+/** Restart and Quit throw the match away, so the first tap asks and the second does it. */
+const RISKY: [string, () => void][] = [['restart', startMatch], ['quit', toMenu]];
+/** A nervous double tap isn't an answer, and a question left alone is taken back. */
+const DOUBLE_TAP = 400, ASK_FOR = 4000;
+let askedAt = 0, askTimer = 0;
+function ask(which: string | null) {
+  clearTimeout(askTimer);
+  for (const [id] of RISKY) {
+    const b = $(id), asking = id === which, word = b.querySelector('span')!;
+    b.classList.toggle('asking', asking);
+    word.textContent = word.textContent!.replace('?', '') + (asking ? '?' : '');
+    b.querySelector('small')!.textContent = asking ? 'Tap again to confirm' : '';
+  }
+  if (which) { askedAt = performance.now(); askTimer = window.setTimeout(() => ask(null), ASK_FOR); }
+}
+for (const [id, act] of RISKY) {
+  $(id).onclick = (e) => {
+    e.stopPropagation();
+    if (!$(id).classList.contains('asking')) ask(id);
+    else if (performance.now() - askedAt > DOUBLE_TAP) act();
+  };
+}
+$('paused').addEventListener('click', () => ask(null));
+function openPause() {
+  ask(null);
+  $('pauseYou').textContent = String(game.score.p);
+  $('pauseThem').textContent = String(game.score.a);
+  $('pauseFormat').textContent = `${settings.format === 'doubles' ? 'Doubles' : 'Singles'} to ${settings.points}`;
+  $('paused').focus({ preventScroll: true });
+}
 $('toMenu').onclick = toMenu;
-document.addEventListener('visibilitychange', () => { hushAudio(document.hidden); if (document.hidden && state === 'play') { state = 'paused'; panels('paused'); } });
+document.addEventListener('visibilitychange', () => { hushAudio(document.hidden); if (document.hidden) pause(); });
 
 // ------------------------------------------------------------------ HUD
 let calloutTimer = 0;
@@ -372,16 +430,12 @@ function callout(text: string, tone: 'perfect' | 'good' | 'bad' | '' = '') {
 
 function hud() {
   const g = game;
-  $('sp').textContent = String(g.score.p);
-  $('sa').textContent = String(g.score.a);
-  $('srvp').className = g.server === 'p' ? 'on' : '';
-  $('srva').className = g.server === 'a' ? 'on' : '';
-  ($('stamina').querySelector('b') as HTMLElement).style.width = `${g.stamina}%`;
   ($('rush').querySelector('b') as HTMLElement).style.width = `${g.rushMeter}%`;
   $('rush').classList.toggle('full', g.rushMeter >= 100);
   const r = $('rally');
-  r.style.opacity = g.rally >= 6 && g.mode === 'rally' ? '1' : '0';
-  if (g.rally >= 6) r.textContent = `Rally ${g.rally}`;
+  const under = g.rally >= 6 && g.mode === 'rally' ? `Rally ${g.rally}` : g.gamePoint ? 'Game point' : '';
+  r.style.opacity = under ? '1' : '0';
+  if (under && r.textContent !== under) r.textContent = under;
   tip(g);
 }
 
@@ -451,7 +505,7 @@ function handleEvents() {
         record = addMatch(record, tally, game.score.p, game.score.a);
         saveRecord(record);
         sfx.over(e.winner === 'p');
-        setTimeout(() => results(e.winner === 'p'), 900);
+        setTimeout((over: Game) => { if (game === over) results(e.winner === 'p'); }, 900, game);
         break;
       case 'rush': break;
     }
@@ -484,14 +538,14 @@ function footsteps(dt: number) {
 /** What the stands and the venue should sound like now. */
 function atmosphere() {
   const g = game;
-  sfx.mood({ playing: state === 'play' || state === 'result', mode: g.mode, shots: g.rally, matchPoint: g.matchPoint, netted: g.sh.netHit, x: g.sh.p.x });
+  sfx.mood({ playing: state === 'play' || state === 'result', mode: g.mode, shots: g.rally, matchPoint: g.gamePoint, netted: g.sh.netHit, x: g.sh.p.x });
 }
 
 // ------------------------------------------------------------------ power and timing readout
 let readT = 0;
 const TIMING: Record<SwingRead['timing'], [string, string]> = {
-  perfect: ['Perfect', 'perfect'], good: ['Good', 'good'], early: ['Early: wobbly', 'warn'],
-  late: ['Late: wobbly', 'warn'], mishit: ['Mishit', 'bad'], miss: ['Missed', 'bad'],
+  perfect: ['Perfect', 'perfect'], good: ['Good', 'good'], early: ['Too early', 'warn'],
+  late: ['Too late', 'warn'], mishit: ['Mishit', 'bad'], miss: ['Missed', 'bad'],
 };
 function setPower(shot: string, power: number, label: string, tone: string, dt: number | null) {
   const el = $('power');
@@ -508,7 +562,7 @@ function setPower(shot: string, power: number, label: string, tone: string, dt: 
   else {
     const w = game.level.window;
     m.style.opacity = '1';
-    m.style.left = `${50 + Math.max(-1.15, Math.min(1.15, dt / (dt < 0 ? w * EARLY : w))) * 40}%`;
+    m.style.left = `${50 + Math.max(-1.15, Math.min(1.15, dt / (dt < 0 ? game.earlyWindow() : w))) * 40}%`;
   }
 }
 function showRead(r: SwingRead) {
@@ -526,8 +580,9 @@ function livePower() {
 }
 
 function results(won: boolean) {
-  if (state !== 'play') return;
+  if (state !== 'play' && state !== 'paused') return;
   state = 'result';
+  closePages();
   const g = game, s = g.stats;
   $('resTitle').textContent = `${won ? 'You win' : 'CPU wins'} ${g.score.p}–${g.score.a}`;
   const items: [string, string][] = [
@@ -548,6 +603,28 @@ function results(won: boolean) {
 }
 
 // ------------------------------------------------------------------ overlay
+/**
+ * Your stamina: a short arc beside your player, on the side away from the racket. It empties from the
+ * top, turns gold when you are tired, and is faint while full. Only you see yours; the CPU's is hidden.
+ */
+function drawStamina(w: number, h: number) {
+  const g = game, { x, z } = g.P, full = g.stamina / 100;
+  const feet = scene.toScreen({ x, y: 0, z }, w, h), head = scene.toScreen({ x, y: 1.8, z }, w, h);
+  const tall = feet.y - head.y, r = Math.max(26, tall * 0.62), cy = feet.y - tall * 0.5;
+  const half = 0.75, from = Math.PI - half, to = Math.PI + half;
+  ctx.save();
+  ctx.globalAlpha = full > 0.99 ? 0.55 : 1;
+  ctx.lineCap = 'round';
+  const arc = (a: number, b: number, color: string, width: number) => {
+    ctx.strokeStyle = color; ctx.lineWidth = width;
+    ctx.beginPath(); ctx.arc(feet.x, cy, r, a, b); ctx.stroke();
+  };
+  arc(from, to, '#fff5eee6', 5);
+  arc(from, to, '#3b2f4a59', 3);
+  if (full > 0.01) arc(from, from + (to - from) * full, g.stamina < TIRED ? '#f0a92e' : '#e8735f', 3);
+  ctx.restore();
+}
+
 function drawOverlay(w: number, h: number) {
   const dpr = Math.min(devicePixelRatio, 2);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -560,8 +637,8 @@ function drawOverlay(w: number, h: number) {
     if (tt < 0.9 && tt > -g.level.window) {
       const s = scene.toScreen(g.sh.p, w, h);
       const r = 18 + Math.max(0, tt) * 120;
-      const low = g.stamina < 30 ? 0.8 : 1;
-      const inWin = tt <= g.level.window * low * EARLY && -tt <= g.level.window * low, perfect = Math.abs(tt) <= g.level.perfect * low;
+      const low = g.stamina < TIRED ? 0.8 : 1;
+      const inWin = tt <= g.earlyWindow() && -tt <= g.level.window * low, perfect = Math.abs(tt) <= g.level.perfect * low;
       ctx.lineWidth = 4;
       ctx.strokeStyle = perfect ? '#f0a92e' : inWin ? '#2fae7f' : '#3b2f4acc';
       ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, Math.PI * 2); ctx.stroke();
@@ -570,6 +647,7 @@ function drawOverlay(w: number, h: number) {
       ctx.beginPath(); ctx.arc(s.x, s.y, 18, 0, Math.PI * 2); ctx.stroke();
     }
   }
+  drawStamina(w, h);
   // Joystick ring, only while the thumb is down.
   const j = input.joy;
   if (j) {
@@ -637,8 +715,10 @@ function frame(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   const atHome = state === 'menu' && !stage && home === 'shuttle';
-  if (state === 'play' || (state === 'menu' && !stage && !atHome)) game.update(dt);
-  if (atHome) scroller?.update(dt);
+  if (state === 'play' && hold) setHold(hold - dt);
+  else if (state === 'play' || (state === 'menu' && !stage && !atHome)) game.update(dt);
+  if (atHome) scroller?.update(opening ? 0 : dt);
+  opening?.step(dt);
   if (state === 'menu' && game.mode === 'over') game = attract();
   handleEvents();
   footwork(dt);
@@ -658,23 +738,26 @@ if (first === 'match' || first === 'settings') panels(first);
 else { if (history.state) history.replaceState(null, ''); panels('menu'); }
 (window as unknown as { baddy: unknown }).baddy = { get game() { return game; }, scene, start: startMatch };
 
-/** The service worker (dist/sw.js, written at build time) caches the whole app on first visit. */
+/**
+ * The service worker (dist/sw.js, written at build time) caches the whole app on first visit. A new version
+ * downloads in the background and waits until the app is out of sight (or opened afresh), so an update never
+ * restarts the opening or a match in front of you.
+ */
 function registerServiceWorker() {
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
   addEventListener('load', async () => {
     try {
       const reg = await navigator.serviceWorker.register('./sw.js');
-      const hadController = !!navigator.serviceWorker.controller;
-      const startedAt = performance.now();
+      let updating = false;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (hadController && performance.now() - startedAt < 8000) location.reload();
+        if (!updating) return;
+        try { sessionStorage.setItem(PAGE_KEY, 'menu'); } catch { /* no storage */ }
+        location.reload();
       });
-      if (reg.waiting) reg.waiting.postMessage('skip-waiting');
-      reg.addEventListener('updatefound', () => {
-        const w = reg.installing;
-        w?.addEventListener('statechange', () => {
-          if (w.state === 'installed' && hadController && performance.now() - startedAt < 8000) w.postMessage('skip-waiting');
-        });
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden || !reg.waiting || state !== 'menu' || pageOpen()) return;
+        updating = true;
+        reg.waiting.postMessage('skip-waiting');
       });
     } catch (e) {
       console.warn('Service worker registration failed', e);

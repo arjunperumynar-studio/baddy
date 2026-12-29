@@ -2,7 +2,7 @@
  * The match simulation: bodies, shuttle, rally rules, scoring, the opponent AI and the player's
  * timing window. No rendering here, so a whole match can run headless in tests.
  */
-import { COURT, DT, copy, hdist, predict, solveLaunch, speed, step, v3, type V3 } from './physics';
+import { COURT, DT, copy, hdist, predict, repace, solveLaunch, speed, step, v3, type V3 } from './physics';
 import { SHOTS, aimPoint, shotFor, type ShotKey, type Swipe } from './shots';
 import { defaultProfile, effectiveStats, type PlayerStats, type Profile } from './profile';
 
@@ -23,6 +23,8 @@ export interface Settings {
   lefty: boolean;
   /** Players driven by a person walk back to the centre by themselves after their shot. Off, they only move when told to. */
   autoCentre?: boolean;
+  /** Shot tolerance, 0 (strict, the default) to 5: how much earlier than normal a person may swing. Late swings get nothing extra. */
+  tolerance?: number;
   /** Singles (1 v 1) or doubles (2 v 2). Defaults to singles. */
   format?: Format;
   /**
@@ -63,6 +65,8 @@ export const LEVELS: Record<Difficulty, Level> = {
 export const REACH = 1.4;
 /** The early side of the hit window is this much longer than the late side. */
 export const EARLY = 1.5;
+/** Extra seconds on the early side of the hit window for each step of shot tolerance. */
+export const TOLERANCE_STEP = 0.05;
 /** How far a dive can take the player to a low shuttle, metres. */
 export const DIVE_REACH = 3.6;
 /** Dives are switched off for now (too strong); flip to bring them back. */
@@ -173,6 +177,8 @@ export interface Player {
   diving: Ideal | null;
   /** The swipe that asked for a dive, kept until the dive launches. */
   reachSwipe: { sw: Swipe; t: number } | null;
+  /** A swing made earlier than the normal window, let in by shot tolerance: it waits for the shuttle to come close. `dt` is its timing when made. */
+  early: { sw: Swipe; dt: number } | null;
   /** How long this dive crouches before the push-off. */
   diveCrouch: number;
   swingLock: number;
@@ -227,6 +233,9 @@ const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 /** Shots that send the shuttle high and deep, handing the attack to the other side. */
 const lofted = (k: ShotKey) => k === 'clear' || k === 'lift' || k === 'serveLong';
 
+/** Below this much stamina (of 100) a player is slower, and a human's timing window is tighter. */
+export const TIRED = 30;
+
 export class Game {
   t = 0;
   mode: 'serve' | 'rally' | 'point' | 'over' = 'serve';
@@ -273,7 +282,7 @@ export class Game {
           profile, stats: effectiveStats(profile),
           slot, team, ctrl: ctrls[slot] ?? (slot === 0 ? 'human' : 'ai'), body: mkBody(0, sideSign(team) * BASE_Z),
           court: i === 0 ? 'R' : 'L', role: i === 0 ? 'right' : 'left', stamina: 100, move: { x: 0, z: 0 }, dashing: false,
-          ideal: null, diveSpot: null, diving: null, reachSwipe: null, diveCrouch: DIVE_CROUCH, swingLock: 0, plan: null, reactAt: 0,
+          ideal: null, diveSpot: null, diving: null, reachSwipe: null, early: null, diveCrouch: DIVE_CROUCH, swingLock: 0, plan: null, reactAt: 0,
         });
       }
     }
@@ -324,13 +333,45 @@ export class Game {
       this.emit({ type: 'swing', slot, read: { shot: key, power: sw.power, dt: 0, timing: 'good' } });
       return;
     }
-    if (this.t < me.swingLock || this.t < P.downUntil || me.diving) return;
+    if (this.t < me.swingLock || this.t < P.downUntil || me.diving || me.early) return;
     // Out of reach but a dive can get there: the swipe becomes the reach for it.
     if (this.mode === 'rally' && !me.ideal && this.canDiveSlot(slot)) {
       me.reachSwipe = { sw, t: this.t };
       me.swingLock = this.t + 0.3;
       return;
     }
+    if (this.mode === 'rally' && sh.live && sh.lastHitter !== me.team && me.ideal && hdist(me.ideal.pos, P) <= this.level.reach + 0.5) {
+      const dt = this.t - Math.min(ageMs, 250) / 1000 * this.timeScale - me.ideal.t;
+      // Early, but tolerance allows it: keep the racket back until the shuttle is close enough to strike.
+      if (dt >= -this.earlyWindow(me) && this.t < me.ideal.t - this.strikeFrom(me)) { me.early = { sw, dt }; return; }
+      return this.strike(me, sw, dt);
+    }
+    this.strike(me, sw, 0);
+  }
+
+  /** How early a person may swing, seconds before the ideal moment: the normal early side plus any shot tolerance. */
+  earlyWindow(pl = this.me) {
+    return this.strikeFrom(pl) + TOLERANCE_STEP * (this.settings.tolerance ?? 0) * this.focus(pl);
+  }
+
+  /** The early side without tolerance: the soonest before the ideal moment that the racket meets the shuttle. */
+  private strikeFrom(pl: Player) { return this.level.window * EARLY * this.focus(pl); }
+
+  /** Tired players have a tighter timing window. */
+  private focus(pl: Player) { return pl.stamina < TIRED ? 0.8 : 1; }
+
+  /** Plays the swings that shot tolerance let in early, once the shuttle has come close enough. */
+  private strikeEarly(pl: Player) {
+    const e = pl.early;
+    // Running out of reach while waiting still ends in a swing, at thin air.
+    if (!e || (pl.ideal && this.t < pl.ideal.t - this.strikeFrom(pl))) return;
+    pl.early = null;
+    this.strike(pl, e.sw, e.dt);
+  }
+
+  /** Swings the racket now. `dt` is how the swipe was timed against the ideal moment; negative is early. */
+  private strike(me: Player, sw: Swipe, dt: number) {
+    const P = me.body, sh = this.sh, slot = me.slot;
     me.swingLock = this.t + 0.3;
     P.swingT = this.t;
     P.swingShot = null;
@@ -344,11 +385,9 @@ export class Game {
       this.emit({ type: 'swing', slot, read: { shot: this.shotForPlayer(sw, slot), power: sw.power, dt: 0, timing: 'miss' } });
       return this.whiff(slot, 'Too far');
     }
-    const low = me.stamina < 30 ? 0.8 : 1;
-    const w = this.level.window * low, pf = this.level.perfect * low;
-    const dt = this.t - Math.min(ageMs, 250) / 1000 * this.timeScale - id.t;
+    const w = this.level.window * this.focus(me), pf = this.level.perfect * this.focus(me);
     // Early swings get a longer window than late ones: reaching out in front is easier than catching up.
-    const span = dt < 0 ? w * EARLY : w;
+    const span = dt < 0 ? this.earlyWindow(me) : w;
     if (Math.abs(dt) > span) {
       this.emit({ type: 'swing', slot, read: { shot: this.shotForPlayer(sw, slot), power: sw.power, dt, timing: 'miss' } });
       return this.whiff(slot, dt < 0 ? 'Too early' : 'Too late');
@@ -517,6 +556,7 @@ export class Game {
     for (const pl of this.players) {
       if (!this.isHuman(pl)) { pl.ideal = pl.diveSpot = null; continue; }
       this.updateIdeal(pl);
+      this.strikeEarly(pl);
       this.autoDive(pl);
       if (pl.diving) pl.body.contact = this.rel(pl.body, pl.diving.pos, pl.team);
       if (pl.diving && this.t >= pl.diving.t) {
@@ -531,7 +571,6 @@ export class Game {
     for (const pl of this.players) if (!this.isHuman(pl)) this.brain(pl);
     this.moveBodies();
     for (const pl of this.players) {
-      if (!this.isHuman(pl)) continue;
       pl.stamina = clamp(pl.stamina + DT * (Math.hypot(pl.body.vx, pl.body.vz) < 1.5 ? 9 : 3) * pl.stats.stamina, 0, 100);
     }
   }
@@ -576,7 +615,7 @@ export class Game {
       else { x = cx * 1.5; z = 3.7; }
       Object.assign(pl.body, mkBody(x, s * z));
       pl.role = court === 'R' ? (s > 0 ? 'right' : 'left') : (s > 0 ? 'left' : 'right');
-      pl.ideal = pl.diveSpot = pl.diving = pl.plan = pl.reachSwipe = null;
+      pl.ideal = pl.diveSpot = pl.diving = pl.plan = pl.reachSwipe = pl.early = null;
       pl.dashing = false;
     }
     this.sh.held = true;
@@ -593,13 +632,16 @@ export class Game {
     this.holdShuttle();
   }
 
-  /** Has a side with `x` points beaten one with `y`? */
+  /** Does x points against y win the game? By two clear points, or at the cap. */
   private wins(x: number, y: number) {
     const target = this.settings.points, cap = target === 21 ? 30 : target === 15 ? 21 : 15;
     return (x >= target && x - y >= 2) || x >= cap;
   }
-  /** Would the next point end the match? */
-  get matchPoint() { const { p, a } = this.score; return this.wins(p + 1, a) || this.wins(a + 1, p); }
+  /** One more point to either side would win the game. */
+  get gamePoint() {
+    const { p, a } = this.score;
+    return !this.wins(p, a) && !this.wins(a, p) && (this.wins(p + 1, a) || this.wins(a + 1, p));
+  }
 
   private nextPoint() {
     const { p, a } = this.score;
@@ -646,7 +688,7 @@ export class Game {
     if (mishit) v = { x: v.x * 0.9, y: v.y, z: v.z * 0.9 };
     if (scale !== 1) v = { x: v.x * scale, y: v.y * scale, z: v.z * scale };
     const boost = (rush ? 1.2 : perfect ? 1.06 : 1) * pl.stats.power;
-    if (boost !== 1 && shot.pace === 'smash') v = { x: v.x * boost, y: v.y * boost, z: v.z * boost };
+    if (boost !== 1 && shot.pace === 'smash') v = mishit || scale !== 1 ? { x: v.x * boost, y: v.y * boost, z: v.z * boost } : repace(from, { x: tx, z: -s * tz }, angle ?? shot.angle, v, boost);
     sh.v = v;
     sh.p = from;
     sh.serve = key === 'serveLong' || key === 'serveShort' ? { fromX: body.x } : null;
@@ -671,6 +713,7 @@ export class Game {
     body.prepT = -9;
     for (const o of this.players) {
       o.ideal = null;
+      o.early = null;
       o.plan = null;
       if (o.team !== who) o.body.splitT = this.t;
       if (o.team !== who) o.reactAt = this.t + (this.isHuman(o) ? 0 : this.level.aiReact);
@@ -741,7 +784,7 @@ export class Game {
     this.stats.longestRally = Math.max(this.stats.longestRally, this.rally);
     this.mode = 'point';
     this.modeT = 0;
-    for (const pl of this.players) pl.ideal = pl.diveSpot = null;
+    for (const pl of this.players) pl.ideal = pl.diveSpot = pl.early = null;
     this.emit({ type: 'land', at: copy(p), inside });
     this.emit({ type: 'point', winner, reason });
   }
@@ -804,12 +847,15 @@ export class Game {
     b.prepKind = swingKindFor(b.prepContact, null);
   }
 
+  /** How fast a player's legs carry them: their speed, and a fifth less when tired. The same for the CPU. */
+  private legs(pl: Player) { return pl.stats.speed * (pl.stamina < TIRED ? 0.8 : 1); }
+
   private moveBodies() {
     for (const pl of this.players) {
       const P = pl.body, s = sideSign(pl.team);
       if (this.isHuman(pl)) {
         let tx = 0, tz = 0;
-        const sp = RUN_SPEED * pl.stats.speed * (pl.stamina < 30 ? 0.8 : 1);
+        const sp = RUN_SPEED * this.legs(pl);
         const dv = pl.diving;
         if (this.t < P.downUntil) { tx = 0; tz = 0; }
         else if (dv) {
@@ -900,7 +946,7 @@ export class Game {
   /** The AI for one player: read the flight, run to the best contact point, then hit or leave it. */
   private brain(pl: Player) {
     const sh = this.sh, s = sideSign(pl.team), body = pl.body, L = this.level;
-    const sp = L.aiSpeed * pl.stats.speed;
+    const sp = L.aiSpeed * this.legs(pl);
     let tx: number, tz: number, vmax: number;
     if (this.mode === 'rally' && sh.live && sh.lastHitter !== pl.team) {
       if (this.t < pl.reactAt) { tx = body.x; tz = body.z; vmax = 0; }
@@ -944,7 +990,7 @@ export class Game {
       const q = pts[i]!;
       if (q.z * s < 0.25 || q.y < 0.15 || q.y > MAX_CONTACT_H - 0.05) continue;
       const ti = (i + 1) * DT;
-      const need = runTime(Math.max(0, hdist(q, body) - REACH * 0.6), this.level.aiSpeed * pl.stats.speed, pl.stats.speed) + 0.05;
+      const need = runTime(Math.max(0, hdist(q, body) - REACH * 0.6), this.level.aiSpeed * this.legs(pl), pl.stats.speed) + 0.05;
       const plan = { t: this.t + ti, pos: q, leave: false, done: false };
       if (need <= ti) {
         const score = Math.min(q.y, 2.6) - ti * 0.4;

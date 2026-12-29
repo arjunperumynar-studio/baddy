@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Game, type GameEvent } from '../src/sim/game';
+import { EARLY, Game, LEVELS, TOLERANCE_STEP, type GameEvent } from '../src/sim/game';
 import { readSwipe, shotFor } from '../src/sim/shots';
 import { rng } from './rng';
 
@@ -66,6 +66,53 @@ describe('player swing', () => {
   });
 });
 
+describe('shot tolerance', () => {
+  const swingAt = (tolerance: number | undefined, seconds: number, difficulty: 'casual' | 'standard' | 'pro' = 'standard') => {
+    const g = new Game({ points: 11, difficulty, lefty: false, tolerance }, rng(1));
+    g.server = 'a';
+    // Stand where the serve can be reached, and wait for the moment.
+    let guard = 0;
+    while (!(g.ideal && g.t >= g.ideal.t + seconds) && guard++ < 4000) g.update(1 / 240);
+    g.events.length = 0;
+    const ideal = g.ideal!.t;
+    g.swing({ dir: 'up', long: true, aim: 0, power: 0.8 });
+    const soon = g.events.some((e) => e.type === 'hit');
+    let hitAt: number | null = null;
+    const events = [...g.events];
+    for (let i = 0; i < 240 && g.mode === 'rally' && hitAt === null; i++) {
+      if (events.some((e) => e.type === 'hit' && e.who === 'p')) hitAt = g.t - ideal;
+      else { g.events.length = 0; g.update(1 / 240); events.push(...g.events); }
+    }
+    const read = events.find((e) => e.type === 'swing');
+    return { soon, hitAt, read: read?.type === 'swing' ? read.read : null, events };
+  };
+  it('is strict at 0, the same as not setting it', () => {
+    expect(swingAt(0, -0.2).read!.timing).toBe('miss');
+    expect(swingAt(undefined, -0.2).read!.timing).toBe('miss');
+    expect(swingAt(0, -0.12).soon).toBe(true);
+  });
+  it('lets each step in 0.05 s earlier, on every difficulty', () => {
+    for (const d of ['casual', 'standard', 'pro'] as const) {
+      const edge = LEVELS[d].window * EARLY;
+      for (let n = 1; n <= 5; n++) {
+        expect(swingAt(n, -(edge + TOLERANCE_STEP * n - 0.015), d).hitAt).not.toBeNull();
+        expect(swingAt(n, -(edge + TOLERANCE_STEP * n + 0.015), d).read!.timing).toBe('miss');
+      }
+    }
+  });
+  it('holds an extra-early swing until the shuttle is close, and plays it once', () => {
+    const r = swingAt(5, -0.3);
+    expect(r.soon).toBe(false);
+    expect(r.hitAt!).toBeCloseTo(-LEVELS.standard.window * EARLY, 1);
+    expect(r.read!.dt).toBeCloseTo(-0.3, 1);
+    expect(r.events.filter((e) => e.type === 'swing')).toHaveLength(1);
+  });
+  it('gives late swings nothing extra', () => {
+    expect(swingAt(5, 0.07).soon).toBe(true);
+    expect(swingAt(5, 0.11).read!.timing).toBe('miss');
+  });
+});
+
 describe('reading swipes', () => {
   const stroke = (dx: number, dy: number, ms: number) => [
     { t: 0, x: 500, y: 300 },
@@ -91,4 +138,21 @@ describe('reading swipes', () => {
     expect(shotFor({ dir: 'down', long: false, aim: 0, power: 1 }, { ...c, h: 2.5 })).toBe('smash');
     expect(shotFor({ dir: 'up', long: false, aim: 0, power: 0.3 }, { ...c, h: 2.5 })).toBe('drop');
   });
+});
+
+describe('game point', () => {
+  const at = (points: 11 | 21, p: number, a: number) => {
+    const g = new Game({ points, difficulty: 'casual', lefty: false }, rng(1));
+    g.score = { p, a };
+    return g.gamePoint;
+  };
+  it('is when one more point wins, by two or at the cap', () => {
+    expect(at(11, 9, 9)).toBe(false);
+    expect(at(11, 10, 9)).toBe(true);
+    expect(at(11, 3, 10)).toBe(true);
+    expect(at(11, 10, 10)).toBe(false);
+    expect(at(11, 14, 14)).toBe(true);
+    expect(at(21, 20, 20)).toBe(false);
+  });
+  it('is not once the game is won', () => { expect(at(11, 11, 4)).toBe(false); });
 });

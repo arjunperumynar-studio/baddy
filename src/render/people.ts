@@ -1,14 +1,15 @@
 /**
- * The realistic crowd: eight low-poly people (public/models/crowd.glb) drawn as instanced meshes, one
+ * The crowd: eight low-poly people (public/models/crowd.glb) drawn as instanced meshes, one
  * draw call each. Every spectator gets their own outfit and timing: the shader prints a pattern in two
  * colours on the top and dyes the trousers, and some wear a scarf or a cap. The arms are raised in the
  * vertex shader: each vertex knows how much it belongs to an arm, and turns about the shoulder by
- * that much. Loaded only with the realistic players.
+ * that much. Downloaded with the first players.
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { Seat } from './fans';
+
+export interface Seat { x: number; y: number; z: number; ph: number }
 
 export interface Spot extends Seat {
   /** Turn about the vertical, radians. 0 faces the near end of the court. */
