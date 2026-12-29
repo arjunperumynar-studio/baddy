@@ -126,7 +126,7 @@ export class Courtside {
   hit(shot: ShotKey, strike: Strike, mine: boolean, far: boolean, x: number, shots: number): boolean {
     const kind = strokeFor(shot), smash = kind === 'smash', loud = LOUD[kind] * (mine ? 1 : far ? 0.5 : 0.65);
     // Off-time hits are slacker strings, a little lower; a Perfect one is the tightest.
-    const rate = between(0.97, 1.03) * (mine ? { loose: 0.9, clean: 1, perfect: 1.06 }[touchFor(strike)] : 1);
+    const rate = between(0.97, 1.03) * (mine ? { loose: 0.9, clean: 1, perfect: kind === 'smash' || kind === 'clear' ? 1.1 : 1.06 }[touchFor(strike)] : 1);
     // Only your own shots carry a timing to hear.
     const played = mine && strike.mishit ? this.play('mishit', 0.5, { x, rate }) : this.play(kind, loud, { x, rate, touch: mine ? touchFor(strike) : 'clean' });
     if (!played) return false;
@@ -140,7 +140,9 @@ export class Courtside {
     this.lastSmash = smash;
     return true;
   }
-  land(x: number) { this.lastSmash = false; return this.play('land', 0.32, { x, rate: between(1.1, 1.25) }); }
+  land(x: number) { this.lastSmash = false; return this.play('land', 0.16, { x, rate: between(1.05, 1.2) }); }
+  /** The racket through thin air: the faintest wisp. */
+  miss(x: number) { return this.play('swing', 0.12, { x, rate: between(1.15, 1.3) }); }
   step(x: number, near: boolean) { this.play('step', near ? 0.4 : 0.16, { x, rate: between(0.93, 1.07) }); }
   squeak(force: number, x: number) { return this.play('squeak', 0.15 + 0.2 * force, { x, rate: between(0.94, 1.06) }); }
   point(shots: number) {

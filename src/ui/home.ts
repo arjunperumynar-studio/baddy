@@ -46,7 +46,7 @@ export const above = (d: number) => stack(ABOVE, d);
 
 interface Hooks {
   /** A tap on an option, before the shuttle has moved: the moment a browser will allow sound. */
-  tap: () => void;
+  tap: (id: HomeId) => void;
   open: (id: HomeId) => void;
   /** The scroll passed on to another option. */
   passed: () => void;
@@ -139,8 +139,9 @@ export class HomeScroller {
   private choose(i: number) {
     if (this.busy) return;
     this.busy = true;
-    this.hooks.tap();
-    const { id } = HOME_OPTIONS[i]!, still = this.shuttle.still, away = Math.abs(this.scrolled / this.rowHeight - i) > 0.3;
+    const { id } = HOME_OPTIONS[i]!;
+    this.hooks.tap(id);
+    const still = this.shuttle.still, away = Math.abs(this.scrolled / this.rowHeight - i) > 0.3;
     if (away) this.goTo(i);
     window.setTimeout(() => {
       this.shuttle.pick(id === 'play');

@@ -46,7 +46,7 @@ DAMP = [0.006, 0.010, 0.026, 0.026, 0.016, 0.010]
 # Each stroke's own colour on top of the crack, and where its strings sing, Hz.
 # The powerful strokes sing highest.
 COLOUR = {
-    'smash': ([-5, -7, -4, 1, 3, 2], 2350), 'clear': ([-4, -5, -2, 0, 1, 0], 2050), 'lift': ([1, 1, 0, -4, -6, -7], 1250),
+    'smash': ([-14, -18, -13, 1, 5, 3], 3900), 'clear': ([-12, -16, -11, 2, 3, 1], 3500), 'lift': ([1, 1, 0, -4, -6, -7], 1250),
     'drive': ([-6, -6, -3, 1, 2, 1], 2250), 'drop': ([0, 0, -1, -5, -8, -10], 1150), 'net': ([0, 0, -2, -6, -9, -11], 1150), 'serve': ([0, 0, -1, -4, -6, -8], 1200),
     'mishit': ([6, 5, 0, -3, -5, -6], 950),
 }
@@ -136,7 +136,8 @@ def pitch(x):
 def crack(x, kind):
     """The recorded hit tuned up to tight strings, with its thud damped, and its bands moved towards the crack."""
     colour, sings = COLOUR[kind]
-    faster = np.clip(sings / pitch(x), 1, 2.6)
+    faster = np.clip(sings / pitch(x), 1, 4.2)
+    if faster > 1.85: x = band(x, high=20000 / faster)  # Or its highest tones would fold back down.
     x = np.interp(np.arange(0, len(x) - 1, faster), np.arange(len(x)), x)
     t = np.maximum(0, np.arange(len(x)) / RATE - 0.006)
     x = sum(b * np.exp(-t / damp) for b, damp in zip(split(x), DAMP))[:int(0.16 * RATE)]
@@ -149,6 +150,13 @@ def crack(x, kind):
         move = np.clip(move - np.median(move), -8, 8)
         x = np.fft.irfft(np.fft.rfft(x, 2 * len(x)) * 10 ** (np.interp(np.log(np.maximum(f, 1)), mids, move) / 20), 2 * len(x))[:len(x)]
     return fade(x / np.abs(x).max() * 0.9, 0.0003, 0.03)
+
+
+def tick(x):
+    """The shuttle touching down: a feathery tick, without the cork's thud or its later bounces."""
+    x = band(x, 700)[:int(0.07 * RATE)]
+    x = x * np.exp(-np.arange(len(x)) / RATE / 0.016)
+    return fade(x / np.abs(x).max() * 0.9, 0.0003, 0.02)
 
 
 def ring(x, seed):
@@ -188,7 +196,7 @@ def main(raw):
         for i, (id, at) in enumerate(takes): save(f'{kind}-{i}', crack(hit(raw, id, at), kind), '96k')
     for i, (id, at) in enumerate(HITS['smash']): save(f'ring-{i}', ring(crack(hit(raw, id, at), 'smash'), i))
     save('mishit-0', crack(hit(raw, 585747, first_knock(raw, 585747)), 'mishit'), '96k')
-    save('land-0', hit(raw, 555240, 0.45)); save('cord-0', hit(raw, 788265, 0.64))
+    save('land-0', tick(hit(raw, 555240, 0.45))); save('cord-0', hit(raw, 788265, 0.64))
     save('swing-0', level(fade(load(raw, 838769), 0.01, 0.05)))
     for i, (a, b) in enumerate(SQUEAKS): save(f'squeak-{i}', level(fade(band(load(raw, 708443, a - 0.03, b - a + 0.13), 1800), 0.01, 0.06)))
     package = os.path.join(raw, 'steps')

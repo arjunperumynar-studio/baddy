@@ -235,7 +235,9 @@ export const sfx = {
   /** Home: an option rolls past, or is picked. */
   tick() { play((r) => strikeSound(r, 'soft', { q: 0.5, perfect: false, mishit: false }), 0.07); },
   tap() { play((r) => strikeSound(r, 'drive', { q: 0, perfect: true, mishit: false }), 0.3); },
-  land(x = 0) { if (!court()?.land(x)) play((r) => landSound(r), 0.32); },
+  land(x = 0) { if (!court()?.land(x)) play((r) => landSound(r), 0.18); },
+  /** Your swing met nothing. */
+  miss(x = 0) { if (!court()?.miss(x)) play((r) => whooshSound(r), 0.05); },
   /** Your shoes in a hard stop or turn. `force` 0..1. */
   squeak(force: number, x = 0) { if (!court()?.squeak(force, x)) play((r) => squeakSound(r), 0.05 + 0.07 * force); },
   /** Someone's foot coming down. */

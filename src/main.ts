@@ -110,7 +110,8 @@ function setHome(to: HomeStyle) {
     shuttle.still = calm.matches;
     calm.addEventListener('change', () => { shuttle.still = calm.matches; });
     scroller = new HomeScroller($('homeShuttle'), shuttle, {
-      tap: () => { wakeAudio(); sfx.tap(); },
+      // Play has no racket sound: it would be a hit before the serve.
+      tap: (id) => { wakeAudio(); if (id !== 'play') sfx.tap(); },
       open: (id) => { if (state === 'menu') { if (id === 'play') startMatch(); else go(id); } },
       passed: () => { sfx.tick(); buzz(5); },
     });
@@ -501,8 +502,8 @@ function handleEvents() {
         if (game.rally === 20) sfx.longRally();
         break;
       }
-      case 'whiff': if (e.slot === game.you) callout(e.reason, 'bad'); break;
-      case 'land': sfx.land(e.at.x); if (e.inside) buzz(20); break;
+      case 'whiff': if (e.slot === game.you) { callout(e.reason, 'bad'); sfx.miss(game.P.x); } break;
+      case 'land': if (!touchedDown) sfx.land(e.at.x); if (e.inside) buzz(20); break;
       case 'swing': if (e.slot === game.you) showRead(e.read); break;
       case 'point': {
         const mine = e.winner === 'p';
@@ -546,6 +547,17 @@ function footsteps(dt: number) {
     strides.set(slot, gone % 1);
     if (gone >= 1) sfx.step(body.x, team === game.me.team);
   }
+}
+/** Phones play a sound a moment after it is asked for, so the landing is asked for just before it happens, once nobody can reach it. */
+const LAND_EARLY = 0.06;
+let touchedDown = false;
+function landing() {
+  const { p, v, live } = game.sh;
+  if (!live || v.y >= 0) { touchedDown = false; return; }
+  if (touchedDown || state !== 'play' || p.y > -v.y * game.timeScale * LAND_EARLY) return;
+  if (p.y > 0.12 && game.players.some(({ body }) => body.z * p.z > 0 && Math.hypot(body.x - p.x, body.z - p.z) < 2.2)) return;
+  touchedDown = true;
+  sfx.land(p.x);
 }
 /** What the stands and the venue should sound like now. */
 function atmosphere() {
@@ -735,6 +747,7 @@ function frame(now: number) {
   handleEvents();
   footwork(dt);
   footsteps(dt);
+  landing();
   atmosphere();
   if (state === 'play') hud();
   const preview = state === 'play' && draft ? game.previewTarget(draft) : null;
