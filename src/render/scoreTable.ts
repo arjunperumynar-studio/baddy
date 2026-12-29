@@ -59,7 +59,7 @@ class FlipCard {
     seam.position.z = 0.03;
     g.add(half(this.now.map, true), under, this.leaf, seam);
     // The number is redrawn once its font has loaded.
-    void document.fonts?.load(`400 40px 'DM Serif Display'`).then(() => { this.draw(this.now, this.shown); this.draw(this.was, this.before); }).catch(() => {});
+    void document.fonts?.load(`400 40px 'Young Serif'`).then(() => { this.draw(this.now, this.shown); this.draw(this.was, this.before); }).catch(() => {});
   }
 
   private draw(f: { g: CanvasRenderingContext2D; map: THREE.Texture }, n: number) {

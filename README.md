@@ -86,9 +86,9 @@ Hits past 1.4 m are stretches: never Perfect, and they wobble more the further o
 ## Brand
 
 Sorbet palette (cream `#fff5ee`, peach `#ffb3a7` for you, lavender `#b8a4f0` for the opponent, mint for "in",
-gold `#ffcf6e` for Perfect, ink `#3b2f4a`), the pleated-skirt shuttle mark in `src/ui/logo.ts`, and DM Serif
-Display (upright) for the wordmark, titles, callouts and score (bundled in `public/fonts`, SIL Open Font License;
-UI text stays in the system sans).
+gold `#ffcf6e` for Perfect, ink `#3b2f4a`), the pleated-skirt shuttle mark in `src/ui/logo.ts`, and two
+typefaces bundled in `public/fonts` (SIL Open Font License): Young Serif (its lining figures made the default by `scripts/lining-figures.py`) for the wordmark, titles, callouts and score
+(`--display` in `src/ui/styles.css`, `DISPLAY` in `src/render/textures.ts`), and Instrument Sans for all other text (`--text`).
 
 The match score is only on the flip cards at the far end of the court (`src/render/scoreTable.ts`); the header holds
 pause, the Rush bar, and a line that says "Game point" or counts a long rally. Whoever is serving stands in a gold
