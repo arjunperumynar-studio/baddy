@@ -17,7 +17,7 @@ export const strokeFor = (shot: ShotKey) => SOUND_OF[shot];
 /** The better the timing, the crisper the hit. */
 export type Touch = 'loose' | 'clean' | 'perfect';
 export const touchFor = ({ q, perfect }: Strike): Touch => (perfect ? 'perfect' : q < 0.5 ? 'clean' : 'loose');
-const LOUD: Record<StrokeSound, number> = { smash: 1, clear: 0.66, lift: 0.54, drive: 0.66, serve: 0.38, drop: 0.19, net: 0.12 };
+const LOUD: Record<StrokeSound, number> = { smash: 1.2, clear: 0.78, lift: 0.54, drive: 0.8, serve: 0.38, drop: 0.19, net: 0.12 };
 /** How much of the hall rings after a hit. Under a roof a little makes a smash sound big; in the open air there is little. */
 const RING: Record<Venue, number> = { hall: 0.5, glasshouse: 0.42, lantern: 0.25, rooftop: 0.2, seaside: 0.2 };
 /** The hall answers higher and more briefly, the faster the stroke, or its ring would pull the pitch back down. */

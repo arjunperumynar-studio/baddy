@@ -53,6 +53,11 @@ COLOUR = {
 # Every stroke is tuned up again once shaped, the fast ones most: tight strings, struck hard. Their ring is
 # damped less first, since speeding it up shortens it, and too short a ring is a click with no pitch to hear.
 TIGHTER = {'smash': 1.8, 'drive': 2.15, 'clear': 1.55, 'lift': 1.5, 'serve': 1.5, 'drop': 1.5, 'net': 1.5, 'mishit': 1.3}
+# The string bed: how high it sings for each stroke, Hz. Like a drum skin its tones are not in tune with each other,
+# and they are gone in under a tenth of a second, so it is a racket and not a plucked guitar.
+STRINGS = {'smash': 3500, 'drive': 3300, 'clear': 2950, 'lift': 1900, 'serve': 1900, 'drop': 1750, 'net': 1750}
+TONES = [(1, 1, 0.024), (1.035, 0.7, 0.020), (1.59, 0.75, 0.019), (1.66, 0.45, 0.016), (2.14, 0.5, 0.014), (2.65, 0.35, 0.011)]  # Times that, how strong, seconds to fade.
+STRING_LEVEL = 0.27  # Of the crack's peak.
 SQUEAKS = [(8.25, 8.34), (9.29, 9.38), (15.57, 15.64), (27.27, 27.48), (34.26, 34.34), (38.0, 38.09)]
 # Longer clips: recording, from, to, fade in, fade out.
 CROWD = {
@@ -133,6 +138,18 @@ def faster_by(x, times):
     return np.interp(np.arange(0, len(x) - 1, times), np.arange(len(x)), band(x, high=20000 / times))
 
 
+def strung(x, kind):
+    """The recorded hit setting its own string bed ringing."""
+    if kind not in STRINGS: return x
+    x = np.pad(x, (0, int(0.17 * RATE) - len(x))) if len(x) < 0.17 * RATE else x
+    t = np.arange(int(0.12 * RATE)) / RATE
+    first = STRINGS[kind] * 2 ** ((pitch(x) % 100 - 50) / 1200)  # Each take a little apart from the others.
+    bed = sum(loud * np.exp(-t / seconds) * np.sin(2 * np.pi * first * times * t) for times, loud, seconds in TONES)
+    size = 2 * len(x)
+    sung = np.fft.irfft(np.fft.rfft(x[:int(0.012 * RATE)], size) * np.fft.rfft(bed, size), size)[:len(x)]
+    return x / np.abs(x).max() + sung / np.abs(sung).max() * STRING_LEVEL
+
+
 def pitch(x):
     """The middle of where the strings sing just after contact, Hz."""
     w = x[int(0.01 * RATE):int(0.06 * RATE)]
@@ -142,14 +159,14 @@ def pitch(x):
     return np.exp((np.log(f[on]) * s[on]).sum() / s[on].sum())
 
 
-def crack(x, kind, tighter=1):
+def crack(x, kind, tighter=0):
     """The recorded hit tuned up to tight strings, with its thud damped, and its bands moved towards the crack."""
     colour, sings = COLOUR[kind]
     faster = np.clip(sings / pitch(x), 1, 4.2)
     if faster > 1.85: x = band(x, high=20000 / faster)  # Or its highest tones would fold back down.
     x = np.interp(np.arange(0, len(x) - 1, faster), np.arange(len(x)), x)
     t = np.maximum(0, np.arange(len(x)) / RATE - 0.006)
-    x = sum(b * np.exp(-t / (damp * tighter)) for b, damp in zip(split(x), DAMP))[:int(0.16 * RATE)]
+    x = sum(b * np.exp(-t / (damp * (tighter or 1))) for b, damp in zip(split(x), DAMP))[:int(0.16 * RATE)]
     want = CRACK + np.array(colour)
     f = np.fft.rfftfreq(2 * len(x), 1 / RATE)
     mids = [np.log((low * high) ** 0.5) for low, high in BANDS]
@@ -158,7 +175,7 @@ def crack(x, kind, tighter=1):
         move = want - have
         move = np.clip(move - np.median(move), -8, 8)
         x = np.fft.irfft(np.fft.rfft(x, 2 * len(x)) * 10 ** (np.interp(np.log(np.maximum(f, 1)), mids, move) / 20), 2 * len(x))[:len(x)]
-    x = faster_by(x, tighter)
+    if tighter: x = strung(faster_by(x, tighter), kind)
     return fade(x / np.abs(x).max() * 0.9, 0.0003, 0.03)
 
 
