@@ -47,9 +47,11 @@ DAMP = [0.006, 0.010, 0.026, 0.026, 0.016, 0.010]
 # The powerful strokes sing highest.
 COLOUR = {
     'smash': ([-14, -18, -13, 1, 5, 3], 3900), 'clear': ([-12, -16, -11, 2, 3, 1], 3500), 'lift': ([1, 1, 0, -4, -6, -7], 1250),
-    'drive': ([-6, -6, -3, 1, 2, 1], 2250), 'drop': ([0, 0, -1, -5, -8, -10], 1150), 'net': ([0, 0, -2, -6, -9, -11], 1150), 'serve': ([0, 0, -1, -4, -6, -8], 1200),
+    'drive': ([-10, -14, -9, 1, 3, 2], 2500), 'drop': ([0, 0, -1, -5, -8, -10], 1150), 'net': ([0, 0, -2, -6, -9, -11], 1150), 'serve': ([0, 0, -1, -4, -6, -8], 1200),
     'mishit': ([6, 5, 0, -3, -5, -6], 950),
 }
+# The fast strokes are tuned up again once shaped, which also makes them shorter: tight strings, struck hard.
+TIGHTER = {'smash': 1.32, 'drive': 1.6, 'clear': 1.12}
 SQUEAKS = [(8.25, 8.34), (9.29, 9.38), (15.57, 15.64), (27.27, 27.48), (34.26, 34.34), (38.0, 38.09)]
 # Longer clips: recording, from, to, fade in, fade out.
 CROWD = {
@@ -124,6 +126,12 @@ def power(x, a, b):
     return 10 * np.log10((x[int(a * RATE):int(b * RATE)] ** 2).mean() + 1e-12)
 
 
+def faster_by(x, times):
+    """Plays x `times` as fast, so as much higher."""
+    if times == 1: return x
+    return np.interp(np.arange(0, len(x) - 1, times), np.arange(len(x)), band(x, high=20000 / times))
+
+
 def pitch(x):
     """The middle of where the strings sing just after contact, Hz."""
     w = x[int(0.01 * RATE):int(0.06 * RATE)]
@@ -133,7 +141,7 @@ def pitch(x):
     return np.exp((np.log(f[on]) * s[on]).sum() / s[on].sum())
 
 
-def crack(x, kind):
+def crack(x, kind, tighter=1):
     """The recorded hit tuned up to tight strings, with its thud damped, and its bands moved towards the crack."""
     colour, sings = COLOUR[kind]
     faster = np.clip(sings / pitch(x), 1, 4.2)
@@ -149,6 +157,7 @@ def crack(x, kind):
         move = want - have
         move = np.clip(move - np.median(move), -8, 8)
         x = np.fft.irfft(np.fft.rfft(x, 2 * len(x)) * 10 ** (np.interp(np.log(np.maximum(f, 1)), mids, move) / 20), 2 * len(x))[:len(x)]
+    x = faster_by(x, tighter)
     return fade(x / np.abs(x).max() * 0.9, 0.0003, 0.03)
 
 
@@ -193,7 +202,7 @@ def main(raw):
     for old in os.listdir(OUT):
         if old.endswith('.mp3'): os.remove(os.path.join(OUT, old))
     for kind, takes in HITS.items():
-        for i, (id, at) in enumerate(takes): save(f'{kind}-{i}', crack(hit(raw, id, at), kind), '96k')
+        for i, (id, at) in enumerate(takes): save(f'{kind}-{i}', crack(hit(raw, id, at), kind, TIGHTER.get(kind, 1)), '96k')
     for i, (id, at) in enumerate(HITS['smash']): save(f'ring-{i}', ring(crack(hit(raw, id, at), 'smash'), i))
     save('mishit-0', crack(hit(raw, 585747, first_knock(raw, 585747)), 'mishit'), '96k')
     save('land-0', tick(hit(raw, 555240, 0.45))); save('cord-0', hit(raw, 788265, 0.64))

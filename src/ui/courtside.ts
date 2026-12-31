@@ -20,6 +20,8 @@ export const touchFor = ({ q, perfect }: Strike): Touch => (perfect ? 'perfect' 
 const LOUD: Record<StrokeSound, number> = { smash: 1, clear: 0.66, lift: 0.54, drive: 0.66, serve: 0.38, drop: 0.19, net: 0.12 };
 /** How much of the hall rings after a hit. Under a roof a little makes a smash sound big; in the open air there is little. */
 const RING: Record<Venue, number> = { hall: 0.5, glasshouse: 0.42, lantern: 0.25, rooftop: 0.2, seaside: 0.2 };
+/** The hall answers a fast stroke higher and more briefly, or its ring would pull the pitch back down. */
+const RING_RATE: Partial<Record<StrokeSound, number>> = { smash: 1.35, drive: 1.5, clear: 1.12 };
 const PLACE_LOUD: Record<Venue, number> = { hall: 0.22, glasshouse: 0.3, lantern: 0.28, rooftop: 0.35, seaside: 0.5 };
 const MURMUR_LOUD = 0.4;
 
@@ -131,7 +133,7 @@ export class Courtside {
     const played = mine && strike.mishit ? this.play('mishit', 0.5, { x, rate }) : this.play(kind, loud, { x, rate, touch: mine ? touchFor(strike) : 'clean' });
     if (!played) return false;
     // From the far side you hear more of the hall and less of the racket.
-    this.play('ring', loud * RING[this.venue] * (far ? 1.3 : 1), { x: x / 2, rate });
+    this.play('ring', loud * RING[this.venue] * (far ? 1.3 : 1), { x: x / 2, rate: rate * (RING_RATE[kind] ?? 1) });
     if (smash) this.play('swing', 0.3 * (mine ? 1 : 0.5), { x });
     if (mine && strike.perfect && Math.random() < 0.35) this.call(1, 0.3, 0.2);
     // Getting a smash back draws a gasp, but not every time in a fast exchange.
