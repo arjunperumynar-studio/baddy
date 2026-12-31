@@ -50,8 +50,9 @@ COLOUR = {
     'drive': ([-10, -14, -9, 1, 3, 2], 2500), 'drop': ([0, 0, -1, -5, -8, -10], 1150), 'net': ([0, 0, -2, -6, -9, -11], 1150), 'serve': ([0, 0, -1, -4, -6, -8], 1200),
     'mishit': ([6, 5, 0, -3, -5, -6], 950),
 }
-# The fast strokes are tuned up again once shaped, which also makes them shorter: tight strings, struck hard.
-TIGHTER = {'smash': 1.32, 'drive': 1.6, 'clear': 1.12}
+# Every stroke is tuned up again once shaped, the fast ones most: tight strings, struck hard. Their ring is
+# damped less first, since speeding it up shortens it, and too short a ring is a click with no pitch to hear.
+TIGHTER = {'smash': 1.8, 'drive': 2.15, 'clear': 1.55, 'lift': 1.5, 'serve': 1.5, 'drop': 1.5, 'net': 1.5, 'mishit': 1.3}
 SQUEAKS = [(8.25, 8.34), (9.29, 9.38), (15.57, 15.64), (27.27, 27.48), (34.26, 34.34), (38.0, 38.09)]
 # Longer clips: recording, from, to, fade in, fade out.
 CROWD = {
@@ -148,7 +149,7 @@ def crack(x, kind, tighter=1):
     if faster > 1.85: x = band(x, high=20000 / faster)  # Or its highest tones would fold back down.
     x = np.interp(np.arange(0, len(x) - 1, faster), np.arange(len(x)), x)
     t = np.maximum(0, np.arange(len(x)) / RATE - 0.006)
-    x = sum(b * np.exp(-t / damp) for b, damp in zip(split(x), DAMP))[:int(0.16 * RATE)]
+    x = sum(b * np.exp(-t / (damp * tighter)) for b, damp in zip(split(x), DAMP))[:int(0.16 * RATE)]
     want = CRACK + np.array(colour)
     f = np.fft.rfftfreq(2 * len(x), 1 / RATE)
     mids = [np.log((low * high) ** 0.5) for low, high in BANDS]
@@ -204,7 +205,7 @@ def main(raw):
     for kind, takes in HITS.items():
         for i, (id, at) in enumerate(takes): save(f'{kind}-{i}', crack(hit(raw, id, at), kind, TIGHTER.get(kind, 1)), '96k')
     for i, (id, at) in enumerate(HITS['smash']): save(f'ring-{i}', ring(crack(hit(raw, id, at), 'smash'), i))
-    save('mishit-0', crack(hit(raw, 585747, first_knock(raw, 585747)), 'mishit'), '96k')
+    save('mishit-0', crack(hit(raw, 585747, first_knock(raw, 585747)), 'mishit', TIGHTER['mishit']), '96k')
     save('land-0', tick(hit(raw, 555240, 0.45))); save('cord-0', hit(raw, 788265, 0.64))
     save('swing-0', level(fade(load(raw, 838769), 0.01, 0.05)))
     for i, (a, b) in enumerate(SQUEAKS): save(f'squeak-{i}', level(fade(band(load(raw, 708443, a - 0.03, b - a + 0.13), 1800), 0.01, 0.06)))
